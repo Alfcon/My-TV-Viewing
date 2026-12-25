@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">My TV Viewing</string>
+    <string name="title_activity_main">My TV Viewing</string>
+    <string name="package_name">com.mytvviewing.app</string>
+    <string name="custom_url_scheme">com.mytvviewing.app</string>
+</resources>

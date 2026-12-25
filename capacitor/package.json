@@ -1,0 +1,16 @@
+{
+  "name": "my-tv-viewing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "My TV Viewing — Android wrapper (Capacitor)",
+  "scripts": {
+    "sync": "cap sync android",
+    "add:android": "cap add android",
+    "open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0"
+  }
+}

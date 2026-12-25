@@ -1,0 +1,8 @@
+{
+  "appId": "com.mytvviewing.app",
+  "appName": "My TV Viewing",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

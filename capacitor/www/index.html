@@ -1,0 +1,3316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My TV Viewing</title>
+<link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1115">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --line: #2a2f3a;
+    --text: #e8eaef;
+    --muted: #9099a8;
+    --accent: #e5484d;
+    --search: #006400;
+    --search-hover: #0a7a0a;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(15, 17, 21, .95);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 16px;
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+  body.no-scroll { overflow: hidden; }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  #filtersWrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .filters-toggle { display: none; }
+  .head-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .head-row h1 { flex: 1; min-width: 0; }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+  /* The app title is the compact-mode toggle: it hides the search and filters. */
+  .title-toggle {
+    background: none; border: 0; border-radius: 0; padding: 0; margin: 0;
+    color: inherit; font: inherit; font-weight: inherit; text-align: left;
+    max-width: 100%; cursor: pointer;
+  }
+  .title-toggle:hover, .title-toggle:hover .sub { color: var(--text); }
+  .settings-btn { padding: 3px 10px; font-size: 12px; font-weight: 500; }
+  .exit-btn { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+  .cap a { color: #8ab4ff; text-decoration: none; }
+  .cap a:hover { text-decoration: underline; }
+  .search-toggle { display: none; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  /* ---- Phone layout: compact top row, collapsible filter panel ---- */
+  @media (max-width: 760px) {
+    .filters-toggle { display: inline-block; }
+    .search-toggle { display: inline-block; }
+    #filtersWrap { display: none; }
+    #filtersWrap.open {
+      display: flex; max-height: 55vh; overflow-y: auto; padding: 2px;
+      overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    }
+    header.search-hidden .head-row h1 { margin: 0; }
+    #controls { align-items: center; }
+    header { padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+    h1 { font-size: 16px; }
+    .head-actions { gap: 6px; }
+    .exit-btn { padding: 5px 8px; font-size: 12px; }
+    .settings-btn { padding: 3px 7px; font-size: 11px; }
+    main { padding: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+    input[type=search] { width: 100%; max-width: 230px; }
+    #filtersWrap > label { width: 100%; }
+    #filtersWrap > label select,
+    #filtersWrap > label input[type=number] { width: 100%; }
+    #filtersWrap > .field { width: 100%; }
+    #filtersWrap .kwbox { max-width: none; width: 100%; }
+    .ep-thumb { width: 96px; }
+  }
+  /* Compact mode: clicking the title hides the whole search/filter row so the
+     results get the full screen. Works on every screen size. */
+  header.search-hidden #controls { display: none !important; }
+  header.search-hidden .head-row h1 { margin: 0; }
+  header.search-hidden .search-toggle { display: inline-block; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  label.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--text); }
+  input[type=search] { width: 200px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .kwbox {
+    position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    min-width: 220px; max-width: 420px; padding: 3px 4px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  }
+  .kwbox input[type=text] { border: 0; background: transparent; padding: 4px; flex: 1; min-width: 110px; outline: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #2b303b; color: var(--text); border-radius: 999px;
+    padding: 2px 4px 2px 9px; font-size: 13px;
+  }
+  .chip button {
+    background: none; border: 0; color: var(--muted); padding: 0 4px;
+    font-size: 15px; line-height: 1; font-weight: 400; cursor: pointer;
+  }
+  .chip button:hover { color: var(--text); }
+  .suggest {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    max-height: 260px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+  }
+  .suggest button {
+    display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 0;
+    color: var(--text); font-weight: 400; padding: 7px 10px;
+  }
+  .suggest button:hover, .suggest button.active { background: #2b303b; }
+  .suggest .empty { padding: 7px 10px; color: var(--muted); font-size: 13px; }
+  .suggest .opt { display: flex; align-items: center; gap: 10px; }
+  .suggest .opt img, .suggest .opt .face {
+    width: 30px; height: 45px; object-fit: cover; border-radius: 4px; background: #222; flex: none;
+    display: flex; align-items: center; justify-content: center; color: var(--muted);
+  }
+  .suggest .opt small { display: block; color: var(--muted); font-size: 12px; }
+  .sub.role { font-style: italic; }
+  select:disabled { opacity: .45; }
+  select, input[type=number], input[type=text], input[type=password], input[type=search] {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 9px; font: inherit;
+  }
+  input[type=number] { width: 90px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+    padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.ghost { background: var(--panel); border: 1px solid var(--line); color: var(--text); font-weight: 400; }
+  button:disabled { opacity: .5; cursor: default; }
+  /* The Search button is dark green; the ring means filters changed and the
+     results are waiting for a click on Search. */
+  #go { background: var(--search); }
+  #go:hover { background: var(--search-hover); }
+  #go.pending { box-shadow: 0 0 0 2px rgba(34, 197, 94, .55); }
+  .search-pending { color: #4ade80; font-size: 12px; align-self: center; }
+  /* Reset is a destructive action: it clears every filter and the results. */
+  #reset { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600; }
+  #reset:hover { background: #f05a5f; border-color: #f05a5f; }
+  .hidden { display: none !important; }
+  main { padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: 1400px; margin: 0 auto; }
+  .status { color: var(--muted); margin: 8px 0 16px; }
+  .error { color: #ff8a8a; }
+  h2.year {
+    font-size: 22px; margin: 28px 0 12px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .grid {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+  .card {
+    position: relative;
+    display: block; color: inherit; text-decoration: none;
+    background: var(--panel); border-radius: var(--radius); overflow: hidden;
+    transition: transform .12s ease;
+  }
+  .en-badge {
+    position: absolute; top: 6px; left: 6px; z-index: 2;
+    background: rgba(15, 17, 21, .78); color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, .6);
+    border-radius: 4px; padding: 1px 5px; font-size: 11px; font-weight: 700; letter-spacing: .5px;
+  }
+  .card:hover { transform: translateY(-3px); outline: 2px solid var(--accent); }
+  /* Favourite heart on search result cards (top-right, above the poster). */
+  .card-fav {
+    position: absolute; top: 6px; right: 6px; z-index: 3;
+    width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: rgba(0, 0, 0, .62); color: #9099a8;
+    border: 1px solid rgba(255, 255, 255, .28);
+    font-size: 17px; line-height: 1; cursor: pointer; user-select: none;
+    transition: color .15s ease, background .15s ease, transform .1s ease;
+  }
+  .card-fav:hover { color: #fff; background: rgba(0, 0, 0, .82); transform: scale(1.07); }
+  .card-fav.on { color: #ff4d57; border-color: rgba(229, 72, 77, .7); background: rgba(0, 0, 0, .72); }
+  .card-fav.on:hover { color: #ff6b73; }
+  .card-fav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .poster { aspect-ratio: 2 / 3; width: 100%; object-fit: cover; display: block; background: #222; }
+  .noposter {
+    aspect-ratio: 2 / 3; display: flex; align-items: center; justify-content: center;
+    padding: 8px; text-align: center; color: var(--muted); background: #222;
+  }
+  .meta { padding: 8px; }
+  .title { font-weight: 600; font-size: 14px; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .sub-en { color: #22c55e; font-weight: 700; font-size: 11px; }
+  .more { display: flex; justify-content: center; margin: 24px 0 40px; }
+  /* ---- Favourites ---- */
+  .favcard { position: relative; }
+  .fav-remove {
+    position: absolute; top: 6px; right: 6px; z-index: 2;
+    width: 26px; height: 26px; padding: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, .62); color: #fff; font-size: 14px; line-height: 1;
+    border: 1px solid rgba(255, 255, 255, .28);
+  }
+  .fav-remove:hover { background: var(--accent); border-color: var(--accent); }
+  button.fav { background: var(--panel); border: 1px solid var(--line); color: var(--text); font-weight: 400; }
+  button.fav.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .fav-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  /* All / Movies / TV shows switch above the favourites grid. */
+  .fav-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .fav-filter button { padding: 6px 14px; font-size: 13px; }
+  .fav-filter button[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+  }
+  #favsBtn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  /* ---- Details panel ---- */
+  dialog#details {
+    padding: 0; border: 0; border-radius: 14px;
+    background: var(--bg); color: var(--text);
+    width: min(940px, calc(100vw - 32px)); max-width: none;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  }
+  dialog#details::backdrop { background: rgba(0, 0, 0, .72); }
+  /* Zero-height sticky bar so the Back/Close buttons float over the content while scrolling. */
+  .dnav {
+    position: sticky; top: 0; z-index: 5; height: 0;
+    display: flex; align-items: flex-start; gap: 8px; padding: 0 10px; pointer-events: none;
+  }
+  .dnav button { pointer-events: auto; margin-top: 10px; background: rgba(0, 0, 0, .6); color: #fff; }
+  .dnav button:hover { background: rgba(0, 0, 0, .85); }
+  .dback {
+    border-radius: 999px; padding: 7px 14px; font-weight: 600;
+    max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .dclose {
+    margin-left: auto; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+    font-size: 22px; line-height: 1; font-weight: 400;
+  }
+  .plink { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .plink:hover { text-decoration-color: var(--accent); }
+  /* ---- Person view: filmography on the left, biography on the right ---- */
+  .pview { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 28px; padding: 60px 24px 24px; }
+  .pside { order: 2; }
+  .pphoto { width: 100%; border-radius: var(--radius); display: block; background: #222; }
+  .pside h2 { margin: 12px 0 4px; font-size: 24px; line-height: 1.2; }
+  .facts { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 12px; }
+  .facts b { color: var(--text); font-weight: 600; }
+  .pside h3 { font-size: 16px; margin: 18px 0 8px; clear: both; }
+  .bio { font-size: 14px; line-height: 1.55; }
+  .bio p { margin: 0 0 10px; }
+  .bio.collapsed {
+    max-height: 16em; overflow: hidden;
+    -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent);
+  }
+  .linkbtn { background: none; border: 0; padding: 0; color: #8ab4ff; font-weight: 400; }
+  .plinks { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .plinks a, .plinks button {
+    display: inline-block; text-decoration: none; border-radius: 6px; padding: 7px 12px; font-size: 13px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--text); font-weight: 400;
+  }
+  .plinks .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .pmain h2 { margin: 0 0 12px; font-size: 20px; }
+  .ptoolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tabs button { background: var(--panel); border: 0; border-radius: 0; color: var(--muted); font-weight: 500; padding: 7px 14px; }
+  .tabs button.on { background: #2b303b; color: var(--text); }
+  .ptoolbar select { padding: 6px 8px; }
+  .ptoolbar label.inline { font-size: 13px; }
+  .fgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .fcard { color: inherit; text-decoration: none; font-size: 13px; }
+  .fcard img, .fcard .noposter { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; display: flex; }
+  .fcard:hover img, .fcard:hover .noposter { outline: 2px solid var(--accent); }
+  .fcard .ft { font-weight: 600; margin-top: 6px; }
+  .fcard .fs { color: var(--muted); font-size: 12px; }
+  .fcard .fr { color: var(--muted); font-size: 12px; font-style: italic; }
+  @media (max-width: 760px) {
+    .pview { grid-template-columns: 1fr; padding: 56px 16px 20px; gap: 20px; }
+    .pside { order: -1; } /* bio above the filmography on narrow screens */
+    .pphoto { width: 120px; float: left; margin: 0 14px 8px 0; }
+  }
+  .hero {
+    position: relative; min-height: 180px; aspect-ratio: 16 / 6;
+    background: #1b1f27 center / cover no-repeat;
+    display: flex; align-items: flex-end;
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to top, var(--bg) 0%, rgba(15, 17, 21, .55) 45%, rgba(15, 17, 21, .1) 100%);
+  }
+  .hero-text { position: relative; z-index: 1; padding: 0 24px 14px; }
+  .hero h2 { margin: 0; font-size: 28px; line-height: 1.15; }
+  .hero .tagline { color: var(--muted); font-style: italic; margin-top: 4px; }
+  .dbody { display: grid; grid-template-columns: 180px 1fr; gap: 24px; padding: 12px 24px 24px; }
+  .dposter { width: 100%; border-radius: var(--radius); display: block; background: #222; }
+  .dmeta { color: var(--muted); margin-bottom: 10px; }
+  .dmeta b { color: var(--text); font-weight: 600; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .pill { background: #2b303b; border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .overview { margin: 0 0 12px; line-height: 1.55; }
+  .credit { margin-bottom: 4px; }
+  .credit span { color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .actions a {
+    display: inline-block; text-decoration: none; border-radius: 6px; padding: 8px 14px;
+    background: var(--accent); color: #fff; font-weight: 600;
+  }
+  .actions a.ghost { background: var(--panel); border: 1px solid var(--line); color: var(--text); font-weight: 400; }
+  .dsection { padding: 0 24px 24px; }
+  .dsection h3 { font-size: 17px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dsection h3 select { font-size: 13px; font-weight: 400; padding: 4px 6px; }
+  .dstatus { color: var(--muted); padding: 0 24px 16px; }
+  .trailer-link { margin-top: 10px; }
+  .trailer-link a { color: #8ab4ff; font-size: 13px; text-decoration: none; }
+  .trailer-link a:hover { text-decoration: underline; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .note a, .watch-foot a { color: #8ab4ff; }
+  .watch-row { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
+  .watch-row .label { width: 90px; flex: none; color: var(--muted); font-size: 13px; padding-top: 12px; }
+  .logos { display: flex; flex-wrap: wrap; gap: 8px; }
+  .logos a { display: block; }
+  .logos img { width: 46px; height: 46px; border-radius: 10px; display: block; }
+  .logos a:hover img { outline: 2px solid var(--accent); }
+  .watch-foot { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .other-countries { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .other-countries summary { cursor: pointer; color: #8ab4ff; font-size: 13px; }
+  .other-countries[open] summary { margin-bottom: 10px; }
+  .country-list { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; padding-right: 4px; }
+  .country-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+  .country-name { flex: none; width: 130px; padding-top: 8px; color: var(--muted); font-size: 13px; }
+  .country-offer { flex: none; padding-top: 12px; color: var(--muted); font-size: 11px; }
+  .country-row .logos img { width: 36px; height: 36px; }
+  .provider-name {
+    display: inline-flex; align-items: center; min-height: 36px; padding: 0 8px;
+    border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 12px;
+  }
+  .audio-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .audio-line .aud-tag {
+    background: #2b303b; color: var(--muted); border-radius: 4px;
+    padding: 1px 6px; font-size: 11px; font-weight: 600; letter-spacing: .5px;
+  }
+  .audio-line .aud-ok { color: #22c55e; }
+  .audio-line .aud-no { color: #ef4444; }
+  .audio-line .aud-langs { color: var(--text); }
+  .audio-line .aud-note { font-size: 12px; }
+  .episodes { display: flex; flex-direction: column; gap: 8px; }
+  .episode {
+    display: flex; gap: 12px; align-items: flex-start; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+  }
+  .ep-thumb { width: 120px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex: none; background: #222; }
+  .ep-thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 22px; }
+  .ep-copy { min-width: 0; }
+  .ep-copy strong { display: block; font-size: 14px; }
+  .ep-copy small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .ep-copy em { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; font-style: normal; }
+  /* Per-episode watch progress: a filled bar plus an explicit watched toggle. */
+  .ep-prog { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 7px; }
+  .ep-bar { flex: 1 1 90px; min-width: 60px; height: 6px; border-radius: 999px; background: #2a2f3a; overflow: hidden; }
+  .ep-bar > span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .25s ease; }
+  .ep-bar.done > span { background: #22c55e; }
+  .ep-pct { color: var(--muted); font-size: 11px; min-width: 30px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ep-toggle {
+    font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; user-select: none;
+  }
+  .ep-toggle:hover { color: var(--text); border-color: var(--accent); }
+  .ep-toggle.on { color: #22c55e; border-color: rgba(34, 197, 94, .55); background: rgba(34, 197, 94, .12); }
+  .ep-summary { color: var(--muted); font-size: 12px; margin: -4px 0 10px; }
+  /* Series episode status (details panel). */
+  .watch-line { display: flex; align-items: center; gap: 10px; margin-top: 12px; max-width: 470px; color: var(--muted); font-size: 12px; }
+  .watch-line .ep-pct { min-width: 0; font-size: 12px; color: var(--muted); }
+  .cast { display: grid; grid-auto-flow: column; grid-auto-columns: 110px; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+  .person { color: inherit; text-decoration: none; font-size: 13px; }
+  .person img, .person .noface {
+    width: 110px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; display: block; background: #222; margin-bottom: 6px;
+  }
+  .person .noface { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 32px; }
+  .person .role { color: var(--muted); font-size: 12px; }
+  .person.highlight img, .person.highlight .noface { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .person.highlight .pname { font-weight: 700; }
+  /* Expanded "full cast": wrap into a grid instead of one scrolling row. */
+  .cast.all { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); overflow-x: visible; }
+  .cast.all .person img, .cast.all .person .noface { width: 100%; }
+  .dsection h3 .linkbtn { margin-left: auto; font-size: 13px; }
+  .via {
+    background: #2b303b; border-left: 3px solid var(--accent); border-radius: 6px;
+    padding: 8px 12px; margin-bottom: 12px;
+  }
+  @media (max-width: 640px) {
+    dialog#details {
+      width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .dbody { grid-template-columns: 100px 1fr; gap: 14px; padding: 8px 16px 20px; }
+    .dsection, .dstatus { padding-left: 16px; padding-right: 16px; }
+    .hero-text { padding: 0 16px 10px; }
+    .hero h2 { font-size: 22px; }
+    .watch-row { flex-direction: column; gap: 6px; }
+    .watch-row .label { padding-top: 0; }
+    .country-row { flex-direction: column; gap: 4px; }
+    .country-name { width: auto; padding-top: 0; }
+    .country-offer { padding-top: 0; }
+  }
+  #keyPanel { margin-bottom: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; max-width: 560px; }
+  #keyPanel p { margin: 0 0 10px; color: var(--muted); }
+  #keyPanel a { color: #8ab4ff; }
+  #keyPanel .row { display: flex; gap: 8px; }
+  #keyPanel input { flex: 1; min-width: 0; }
+  #keyPanel input[type=checkbox] { flex: none; }
+  #keyPanel label.inline { margin-top: 10px; }
+  /* ---- Settings dialog ---- */
+  dialog#settings {
+    padding: 0; border: 0; border-radius: 14px;
+    background: var(--bg); color: var(--text);
+    width: min(560px, calc(100vw - 32px)); max-width: none;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  }
+  dialog#settings::backdrop { background: rgba(0, 0, 0, .72); }
+  .settings-head {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px; background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .settings-head h2 { margin: 0; font-size: 20px; flex: 1; }
+  .settings-body { padding: 4px 20px 22px; }
+  .settings-section { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .settings-section:last-of-type { border-bottom: 0; }
+  .settings-section h3 { margin: 0 0 6px; font-size: 15px; }
+  .settings-section p { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .settings-actions button { font-size: 13px; padding: 6px 12px; font-weight: 400; }
+  .settings-field { max-width: 340px; margin-top: 2px; }
+  .settings-field select { width: 100%; }
+  .settings-note { color: var(--muted); font-size: 12px; margin: 14px 0 0; }
+  .settings-version { color: var(--muted); font-size: 12px; margin: 18px 0 0; }
+  /* ---- TV mode (?tv=1): slightly larger than desktop, D-pad focus, filter dialog ---- */
+  body.tv { font-size: 16px; }
+  body.tv header { padding: 14px 24px; padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+  body.tv .head-row h1 { font-size: 20px; }
+  body.tv .title-toggle { min-height: 0; padding: 0; font-size: inherit; }
+  body.tv .controls { gap: 12px; }
+  body.tv label { font-size: 13px; }
+  body.tv .filters-toggle { display: inline-block; }
+  body.tv #filtersWrap { display: none; }
+  body.tv main { padding: 20px 24px 40px; max-width: 1800px; }
+  body.tv .status { font-size: 16px; margin-bottom: 16px; }
+  body.tv h2.year { font-size: 24px; margin: 26px 0 12px; }
+  body.tv .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px; }
+  body.tv .title { font-size: 15px; }
+  body.tv .sub { font-size: 12px; }
+  body.tv .card-fav { width: 34px; height: 34px; font-size: 19px; top: 8px; right: 8px; }
+  body.tv .en-badge { font-size: 11px; padding: 2px 6px; top: 8px; left: 8px; }
+  /* Result-card artwork is half the previous height (2:3 -> 4:3). */
+  body.tv .poster, body.tv .noposter { aspect-ratio: 4 / 3; }
+  body.tv button { font-size: 15px; padding: 8px 14px; min-height: 40px; }
+  body.tv select, body.tv input[type=number], body.tv input[type=text],
+  body.tv input[type=password], body.tv input[type=search] {
+    font-size: 15px; padding: 7px 9px; min-height: 38px;
+  }
+  body.tv input[type=search] { width: 280px; }
+  body.tv .kwbox { min-width: 240px; }
+  body.tv .more { margin: 24px 0 40px; }
+  body.tv dialog#details { width: min(1120px, 94vw); max-height: calc(100vh - 20px); border-radius: 14px; }
+  body.tv .dnav button { margin-top: 10px; }
+  body.tv .dclose { width: 40px; height: 40px; font-size: 24px; }
+  body.tv .dback { padding: 8px 16px; font-size: 15px; }
+  body.tv .settings-btn { font-size: 13px; padding: 5px 11px; }
+  body.tv dialog#settings { width: min(640px, 94vw); }
+  body.tv .settings-head h2 { font-size: 22px; }
+  body.tv .settings-section h3 { font-size: 17px; }
+  body.tv .settings-section p { font-size: 15px; }
+  body.tv .settings-actions button { font-size: 15px; padding: 8px 14px; }
+  body.tv .settings-version { font-size: 14px; }
+  body.tv .hero { min-height: 220px; aspect-ratio: 16 / 5; }
+  body.tv .hero-text { padding: 0 26px 16px; }
+  body.tv .hero h2 { font-size: 32px; }
+  body.tv .hero .tagline { font-size: 16px; }
+  body.tv .hero.show-hero { aspect-ratio: 32 / 5; min-height: 110px; }
+  body.tv .dbody { grid-template-columns: 200px 1fr; gap: 24px; padding: 16px 26px 24px; }
+  body.tv .dposter { border-radius: 10px; }
+  body.tv .dmeta, body.tv .overview, body.tv .credit { font-size: 16px; }
+  body.tv .overview { line-height: 1.55; }
+  body.tv .pill { font-size: 14px; padding: 4px 11px; }
+  body.tv .actions { gap: 10px; margin-top: 16px; }
+  body.tv .actions a { padding: 9px 16px; font-size: 15px; }
+  body.tv .actions button { font-size: 15px; }
+  body.tv .dsection { padding: 0 26px 24px; }
+  body.tv .dsection h3 { font-size: 17px; gap: 8px; }
+  body.tv .dsection h3 select { font-size: 12px; padding: 4px 6px; min-height: 28px; }
+  body.tv .episodes-section { padding: 0 26px 18px; }
+  body.tv .episodes-section h3 { font-size: 13px; gap: 6px; }
+  body.tv .episodes-section h3 select { font-size: 9px; padding: 3px 4px; min-height: 20px; }
+  body.tv .dstatus { font-size: 14px; padding: 0 26px 16px; }
+  body.tv .watch-row .label { width: 100px; font-size: 14px; }
+  body.tv .logos img { width: 50px; height: 50px; }
+  body.tv .other-countries summary { font-size: 15px; }
+  body.tv .country-name { width: 160px; font-size: 14px; }
+  body.tv .country-row .logos img { width: 42px; height: 42px; }
+  body.tv .episodes { gap: 5px; }
+  body.tv .episode { gap: 8px; padding: 4px; border-radius: 6px; }
+  body.tv .ep-thumb { width: 75px; border-radius: 4px; }
+  body.tv .ep-copy strong { font-size: 13px; }
+  body.tv .ep-copy small { font-size: 11px; margin-top: 1px; }
+  body.tv .ep-copy em { display: none; }
+  body.tv .ep-prog { gap: 4px 6px; margin-top: 4px; flex-wrap: nowrap; }
+  body.tv .ep-bar { height: 4px; min-width: 0; }
+  body.tv .ep-pct { font-size: 10px; min-width: 24px; }
+  body.tv .ep-toggle { font-size: 10px; padding: 2px 6px; }
+  body.tv .ep-summary { font-size: 9px; }
+  body.tv .pview { grid-template-columns: minmax(0, 1fr) 300px; gap: 26px; padding: 64px 26px 26px; }
+  body.tv .pside h2 { font-size: 24px; }
+  body.tv .bio { font-size: 15px; }
+  body.tv .fgrid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+  body.tv .fcard { font-size: 14px; }
+  body.tv .ptoolbar select { font-size: 14px; }
+  body.tv .tabs button { font-size: 14px; padding: 8px 15px; }
+  body.tv .cast { grid-auto-columns: 130px; gap: 15px; }
+  body.tv .person { font-size: 14px; }
+  body.tv .person img, body.tv .person .noface { width: 130px; }
+  body.tv .person .role { font-size: 12px; }
+  /* TV filters open in a modal dialog so D-pad focus can enter and traverse them. */
+  dialog#tvFilters {
+    padding: 0; border: 0; border-radius: 14px; background: var(--bg); color: var(--text);
+    width: min(1100px, 94vw); max-height: calc(100vh - 24px); overflow: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  }
+  dialog#tvFilters::backdrop { background: rgba(0, 0, 0, .72); }
+  .tv-filters-head {
+    position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px; background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .tv-filters-head h2 { margin: 0; font-size: 20px; flex: 1; }
+  .tv-filters-body { padding: 16px 20px 24px; }
+  .tv-filters-body #filtersWrap {
+    display: flex !important; flex-wrap: wrap; gap: 14px;
+    max-height: none; overflow: visible; padding: 0;
+  }
+  .tv-filters-body #filtersWrap > label { min-width: 170px; flex: 1 1 170px; }
+  .tv-filters-body .field { flex: 1 1 280px; }
+  .tv-filters-body .kwbox { width: 100%; max-width: none; }
+  .tv-toolbar { display: none; }
+  body.tv .tv-toolbar { display: flex; gap: 10px; margin: -6px 0 14px; }
+  /* D-pad focus: strong yellow ring on every interactive target. */
+  body.tv :focus { outline: 3px solid #ffd166; outline-offset: 3px; }
+  body.tv .card:focus { outline: 4px solid #ffd166; outline-offset: 0; transform: translateY(-3px); }
+  body.tv .card-fav:focus,
+  body.tv .ep-toggle:focus,
+  body.tv .tabs button:focus,
+  body.tv a:focus,
+  body.tv button:focus,
+  body.tv select:focus,
+  body.tv input:focus { outline: 3px solid #ffd166; outline-offset: 2px; }
+  body.tv .card:focus .card-fav { box-shadow: 0 0 0 3px #ffd166; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-row">
+    <h1><button class="title-toggle" id="titleToggle" type="button" aria-expanded="true" aria-controls="controls" title="Hide the search and filters to show the results full screen">My TV Viewing <span class="sub">— browse, track and discover</span></button></h1>
+    <div class="head-actions">
+      <button class="ghost settings-btn" id="settingsBtn" type="button" aria-haspopup="dialog" title="Open settings">⚙ Settings</button>
+      <button class="ghost exit-btn" id="exitBtn" type="button" title="Exit the app">Exit app</button>
+      <button class="ghost search-toggle" id="searchToggle" type="button" aria-expanded="true" title="Hide the search bar to see more results">⌃ Hide search</button>
+    </div>
+  </div>
+  <div class="controls" id="controls">
+    <label>Type
+      <select id="type">
+        <option value="movie">Movies</option>
+        <option value="tv">TV shows</option>
+      </select>
+    </label>
+    <label>Title
+      <input type="search" id="query" placeholder="Search movies…" autocomplete="off">
+    </label>
+    <button id="go" title="Search with these filters">Search</button>
+    <span class="search-pending hidden" id="searchPending" role="status">Filters changed — press Search</span>
+    <button class="ghost" id="favsBtn" title="Show your saved favourites">♥ Favourites</button>
+    <button class="ghost filters-toggle" id="filtersToggle" type="button" aria-expanded="false">⚙ Filters</button>
+    <div id="filtersWrap">
+    <div class="field">
+      <span class="cap">Actor</span>
+      <div class="kwbox" id="personBox">
+        <span id="personChip"></span>
+        <input type="text" id="personInput" placeholder="e.g. Tom Hanks" autocomplete="off">
+        <div id="personSuggest" class="suggest hidden"></div>
+      </div>
+    </div>
+    <label>Years
+      <select id="mode">
+        <option value="all" selected>All years</option>
+        <option value="single">Single year</option>
+        <option value="range">Year range</option>
+      </select>
+    </label>
+    <label id="fromWrap">Year <input type="number" id="yearFrom" min="1874" max="2100"></label>
+    <label id="toWrap" class="hidden">To <input type="number" id="yearTo" min="1874" max="2100"></label>
+    <label>Decade
+      <select id="decade"><option value="">—</option></select>
+    </label>
+    <label>Sort
+      <select id="sort">
+        <option value="primary_release_date.desc">Newest first</option>
+        <option value="primary_release_date.asc">Oldest first</option>
+        <option value="popularity.desc">Most popular</option>
+        <option value="vote_average.desc">Highest rated</option>
+      </select>
+    </label>
+    <label>Genre
+      <select id="genre"><option value="">All</option></select>
+    </label>
+    <label>Country of origin
+      <select id="country"><option value="">All</option></select>
+    </label>
+    <label>Co-productions
+      <select id="coprod">
+        <option value="include">Include</option>
+        <option value="exclude">Exclude</option>
+      </select>
+    </label>
+    <label>Original language
+      <select id="language"><option value="">All</option></select>
+    </label>
+    <!-- Not a <label>: it holds chip buttons, which a label would click when its caption is clicked. -->
+    <div class="field">
+      <span class="cap">Keywords</span>
+      <div class="kwbox" id="kwBox">
+        <span id="kwChips"></span>
+        <input type="text" id="kwInput" placeholder="e.g. giallo, anime…" autocomplete="off">
+        <div id="kwSuggest" class="suggest hidden"></div>
+      </div>
+    </div>
+    <label>Keyword match
+      <select id="kwMatch">
+        <option value="any">Any</option>
+        <option value="all">All</option>
+      </select>
+    </label>
+    <div class="field">
+      <span class="cap"><a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a> Min. votes</span>
+      <select id="minVotes" aria-label="TMDB minimum votes">
+        <option value="0" selected>Any</option>
+        <option value="10">10+</option>
+        <option value="50">50+</option>
+        <option value="200">200+</option>
+        <option value="1000">1000+</option>
+      </select>
+    </div>
+    <label>Per page
+      <select id="perPage">
+        <option value="10">10</option>
+        <option value="20" selected>20</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="500">500</option>
+      </select>
+    </label>
+    <button class="ghost" id="reset" title="Clear all filters and results">Reset</button>
+    <button class="ghost" id="changeKey" title="Change TMDB API key">API key</button>
+    <label>Audio
+      <select id="audio">
+        <option value="">All</option>
+        <option value="orig">Original</option>
+      </select>
+    </label>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="keyPanel" class="hidden">
+    <p>This page gets movie and TV lists from TMDB. Paste your free TMDB <b>API key</b> (v3) or
+      <b>API Read Access Token</b> (v4). Get one at
+      <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.
+      It is stored only in this browser, and only when the box below is ticked.</p>
+    <div class="row">
+      <input type="password" id="keyInput" placeholder="TMDB API key or read access token">
+      <button id="saveKey">Save</button>
+    </div>
+    <label class="inline"><input type="checkbox" id="rememberKey" checked> Save API key in this browser</label>
+  </div>
+
+  <div id="status" class="status"></div>
+  <div id="results"></div>
+  <div class="more"><button class="ghost hidden" id="loadMore">Load more</button></div>
+</main>
+
+<dialog id="details" aria-labelledby="dTitle">
+  <div class="dnav">
+    <button class="dback hidden" id="dBack" type="button">‹ Back</button>
+    <button class="dclose" id="dClose" type="button" aria-label="Close" title="Close (Esc)">×</button>
+  </div>
+  <div id="dContent"></div>
+</dialog>
+
+<dialog id="tvFilters" aria-labelledby="tvFiltersTitle">
+  <div class="tv-filters-head">
+    <h2 id="tvFiltersTitle">Filters</h2>
+    <button id="tvFiltersDone" type="button">Done</button>
+    <button class="dclose" id="tvFiltersClose" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+  <div class="tv-filters-body" id="tvFiltersBody"></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <div class="settings-head">
+    <h2 id="settingsTitle">Settings</h2>
+    <button class="dclose" id="settingsClose" type="button" aria-label="Close settings" title="Close">×</button>
+  </div>
+  <div class="settings-body">
+    <section class="settings-section">
+      <h3>TMDB API key</h3>
+      <p id="settingsKeyStatus">No API key is saved in this browser.</p>
+      <button class="ghost" id="settingsChangeKey" type="button">Change API key</button>
+    </section>
+    <section class="settings-section">
+      <h3>Where to watch in</h3>
+      <p>Default country for streaming availability. You can still change it for an individual title.</p>
+      <label class="settings-field">Default country
+        <select id="settingsRegion" aria-label="Default country for Where to watch in">
+          <option value="">Loading…</option>
+        </select>
+      </label>
+      <p class="settings-note" id="settingsRegionNote"></p>
+    </section>
+    <section class="settings-section">
+      <h3>Local data</h3>
+      <p id="settingsDataSummary">No favourites or watch history stored.</p>
+      <div class="settings-actions">
+        <button class="ghost" id="settingsClearHistory" type="button">Clear watch history</button>
+        <button class="ghost" id="settingsClearFavs" type="button">Clear favourites</button>
+      </div>
+    </section>
+    <p class="settings-note">My TV Viewing stores its data in this browser only. There is no account or cloud sync.</p>
+    <p class="settings-version">Version 1.0</p>
+  </div>
+</dialog>
+
+<script>
+const API = "https://api.themoviedb.org/3";
+const IMG = "https://image.tmdb.org/t/p/w342";
+
+// Public TMDB page for a title, used as the fallback link on cards.
+function tmdbTitleUrl(m) {
+  return `https://www.themoviedb.org/${m.media}/${m.id}`;
+}
+
+const KEY_STORE = "tmdbKey";
+const REMEMBER_STORE = "rememberKey";
+const PREFS_STORE = "yearBrowserPrefs";
+const THIS_YEAR = new Date().getFullYear();
+const TODAY = new Date().toISOString().slice(0, 10);
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+// TV mode: the Android TV build opens index.html?tv=1. It enables the larger
+// 10-foot layout, strong D-pad focus rings and remote-friendly Back handling.
+const TV_MODE = new URLSearchParams(location.search).has("tv");
+if (TV_MODE) {
+  document.body.classList.add("tv");
+  // Move the filter controls into a modal so the D-pad can reach and traverse them.
+  const tvFiltersBody = $("tvFiltersBody");
+  const filtersWrap = $("filtersWrap");
+  if (tvFiltersBody && filtersWrap) tvFiltersBody.append(filtersWrap);
+  // A second Filters trigger in the results area is easier to reach with the D-pad.
+  const tvToolbar = el("div", { class: "tv-toolbar" },
+    el("button", {
+      type: "button", class: "ghost",
+      title: "Open the filters",
+      onclick: () => openTvFilters(),
+    }, "⚙ Filters"));
+  $("status")?.after(tvToolbar);
+}
+
+// ---- Favourites: save movies / TV shows, list them, and remove them ----
+const FAV_STORE = "favourites";
+let showingFavs = false;
+// What the favourites view lists: everything, only movies, or only TV shows.
+let favsFilter = "all";
+const FAVS_FILTERS = [["all", "All"], ["movie", "Movies"], ["tv", "TV shows"]];
+const FAVS_NOUN = { movie: "movie", tv: "TV show" };
+
+function getFavs() {
+  try { const v = JSON.parse(store.get(FAV_STORE)); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function setFavs(list) { store.set(FAV_STORE, JSON.stringify(list)); }
+function isFav(media, id) { return getFavs().some(f => f.media === media && f.id === id); }
+function addFav(m) {
+  const list = getFavs();
+  if (!list.some(f => f.media === m.media && f.id === m.id)) list.unshift({ ...m });
+  setFavs(list);
+}
+function removeFav(media, id) { setFavs(getFavs().filter(f => !(f.media === media && f.id === id))); }
+
+// Heart on search result cards: red when the title is a favourite, grey when not.
+function cardFavHeart(m) {
+  const on = isFav(m.media, m.id);
+  const label = on ? `Remove ${m.title} from favourites` : `Add ${m.title} to favourites`;
+  return el("span", {
+    class: "card-fav" + (on ? " on" : ""),
+    role: "button", tabindex: "0",
+    "data-media": m.media, "data-id": m.id, "data-title": m.title || "",
+    title: label, "aria-label": label,
+    onclick: e => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCardFav(m);
+    },
+    onkeydown: e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCardFav(m);
+    },
+  }, "♥");
+}
+
+function toggleCardFav(m) {
+  if (isFav(m.media, m.id)) removeFav(m.media, m.id);
+  else addFav(m);
+  syncCardFavs();
+}
+
+// Refresh every visible heart after favourites change anywhere in the app.
+function syncCardFavs() {
+  const hearts = document.querySelectorAll(".card-fav");
+  if (!hearts.length) return;
+  const favs = new Set(getFavs().map(f => `${f.media}:${f.id}`));
+  for (const heart of hearts) {
+    const on = favs.has(`${heart.dataset.media}:${heart.dataset.id}`);
+    heart.classList.toggle("on", on);
+    const label = on ? `Remove ${heart.dataset.title} from favourites` : `Add ${heart.dataset.title} to favourites`;
+    heart.title = label;
+    heart.setAttribute("aria-label", label);
+  }
+}
+
+function favButton(m) {
+  const on = () => isFav(m.media, m.id);
+  const label = () => on() ? "♥ Favourite" : "＋ Favourite";
+  const b = el("button", {
+    type: "button", class: "fav" + (on() ? " on" : ""),
+    title: on() ? "Remove from favourites" : "Save to favourites",
+    onclick: () => {
+      if (on()) removeFav(m.media, m.id); else addFav(m);
+      const now = on();
+      b.classList.toggle("on", now);
+      b.textContent = now ? "♥ Favourite" : "＋ Favourite";
+      b.title = now ? "Remove from favourites" : "Save to favourites";
+      syncCardFavs();
+      if (showingFavs) renderFavorites();
+    },
+  }, label());
+  return b;
+}
+
+function favoriteCard(f) {
+  const wrap = el("div", { class: "favcard" }, card(f, { heart: false }));
+  wrap.append(el("button", {
+    type: "button", class: "fav-remove", title: `Remove ${f.title} from favourites`,
+    "aria-label": `Remove ${f.title} from favourites`,
+    onclick: e => { e.stopPropagation(); removeFav(f.media, f.id); renderFavorites(); syncCardFavs(); },
+  }, "✕"));
+  return wrap;
+}
+
+function setFavsActive(active) {
+  showingFavs = active;
+  const btn = $("favsBtn");
+  if (btn) btn.classList.toggle("active", active);
+}
+
+function renderFavorites(focusFilter = false) {
+  setFavsActive(true);
+  const favs = getFavs();
+  const results = $("results");
+  results.innerHTML = "";
+  $("loadMore").classList.add("hidden");
+  if (!favs.length) {
+    setStatus("No favourites yet. Open a movie or TV show and click ＋ Favourite.");
+    return;
+  }
+
+  const total = favs.length;
+  const all = favsFilter === "all";
+  const shown = all ? favs : favs.filter(f => f.media === favsFilter);
+  const filterBar = el("div", { class: "fav-filter", role: "group", "aria-label": "Show favourites" },
+    ...FAVS_FILTERS.map(([value, label]) => el("button", {
+      type: "button", class: "ghost", "data-filter": value,
+      "aria-pressed": String(favsFilter === value),
+      onclick: () => {
+        if (favsFilter === value) return;
+        favsFilter = value;
+        renderFavorites(true); // re-render, then put focus back on the clicked switch
+      },
+    }, label)));
+
+  results.append(
+    el("h2", { class: "year fav-head" }, `Favourites (${total})`,
+      el("button", {
+        type: "button", class: "linkbtn", title: "Remove all favourites",
+        onclick: () => { if (confirm("Remove all favourites?")) { setFavs([]); renderFavorites(); syncCardFavs(); } },
+      }, "Clear all")),
+    filterBar);
+
+  if (!shown.length) {
+    const noun = FAVS_NOUN[favsFilter];
+    results.append(el("p", { class: "status" }, `No favourite ${noun}s yet.`));
+    setStatus(`No favourite ${noun}s — ${total} favourite${total === 1 ? "" : "s"} in total.`);
+  } else {
+    results.append(el("div", { class: "grid" }, ...shown.map(favoriteCard)));
+    setStatus(all
+      ? `Showing ${shown.length} favourite${shown.length === 1 ? "" : "s"}.`
+      : `Showing ${shown.length} of ${total} favourites (${FAVS_NOUN[favsFilter]}s).`);
+  }
+  if (focusFilter) filterBar.querySelector(`[data-filter="${favsFilter}"]`)?.focus();
+}
+
+// ---- Watch history: what you've marked as watched ----
+// Stored in this browser only. Movies keep a watched flag; TV shows keep a
+// record for each episode.
+const WATCH_STORE = "watchProgress";
+
+function getWatchMap() {
+  try {
+    const v = JSON.parse(store.get(WATCH_STORE));
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+function setWatchMap(map) { store.set(WATCH_STORE, JSON.stringify(map)); }
+function watchKey(m) { return `${m.media}:${m.id}`; }
+function findWatch(m) { return getWatchMap()[watchKey(m)] || null; }
+function clipPercent(p) { return Math.max(0, Math.min(100, Math.round(Number(p) || 0))); }
+
+// A snapshot of the title, so stored entries can be displayed without the API.
+// Missing fields fall back to what was stored before, so opening a stored title
+// from a minimal object never blanks out its name.
+function watchSnapshot(m, prev = {}) {
+  return {
+    media: m.media || prev.media, id: m.id ?? prev.id,
+    title: m.title || m.name || prev.title || "",
+    poster_path: m.poster_path || prev.poster_path || null,
+    backdrop_path: m.backdrop_path || prev.backdrop_path || null,
+    release_date: m.release_date || m.first_air_date || prev.release_date || "",
+    vote_average: m.vote_average || prev.vote_average || 0,
+    vote_count: m.vote_count || prev.vote_count || 0,
+    genre_ids: (m.genre_ids && m.genre_ids.length) ? m.genre_ids : (prev.genre_ids || []),
+    original_language: m.original_language || prev.original_language || "",
+    overview: m.overview || prev.overview || "",
+  };
+}
+
+function ensureWatch(m) {
+  const map = getWatchMap();
+  const key = watchKey(m);
+  let entry = map[key];
+  if (!entry) {
+    entry = { ...watchSnapshot(m), updatedAt: 0 };
+    if (m.media === "tv") {
+      entry.episodes = {};
+      entry.seasonCounts = {};
+      entry.season = 0;
+      entry.episode = 0;
+    } else {
+      entry.watched = false;
+    }
+    map[key] = entry;
+    setWatchMap(map);
+  } else {
+    Object.assign(entry, watchSnapshot(m, entry)); // refresh the display fields
+    if (m.media === "tv") {
+      entry.episodes = entry.episodes || {};
+      entry.seasonCounts = entry.seasonCounts || {};
+    }
+  }
+  return entry;
+}
+
+const watchListeners = new Set();
+function onWatchChange(fn) { watchListeners.add(fn); return () => watchListeners.delete(fn); }
+function clearWatchListeners() { watchListeners.clear(); }
+function emitWatchChange(entry) {
+  for (const fn of [...watchListeners]) { try { fn(entry); } catch (err) { console.error(err); } }
+}
+
+function saveWatchEntry(m, entry) {
+  entry.updatedAt = Date.now();
+  const map = getWatchMap();
+  map[watchKey(m)] = entry;
+  setWatchMap(map);
+  emitWatchChange(entry);
+  return entry;
+}
+
+function episodePercent(entry, season, episode) {
+  const rec = entry && entry.episodes && entry.episodes[`${season}:${episode}`];
+  return rec ? clipPercent(rec.progress) : 0;
+}
+
+function seasonCountsFrom(d) {
+  const counts = {};
+  for (const s of (d && d.seasons) || []) {
+    if (s.season_number > 0 && s.episode_count) counts[s.season_number] = s.episode_count;
+  }
+  return counts;
+}
+
+function setMovieWatched(m, watched) {
+  if (!watched) {
+    clearTitleWatch(m);
+    return;
+  }
+  const entry = ensureWatch(m);
+  entry.watched = true;
+  return saveWatchEntry(m, entry);
+}
+
+function setEpisodeProgress(m, season, episode, pct, name = "", counts = null) {
+  const entry = ensureWatch(m);
+  if (entry.media !== "tv") return entry;
+  if (counts && Object.keys(counts).length) entry.seasonCounts = Object.assign(entry.seasonCounts || {}, counts);
+  entry.episodes = entry.episodes || {};
+  const key = `${season}:${episode}`;
+  const p = clipPercent(pct);
+  const old = entry.episodes[key] || {};
+  const sameEpisode = entry.season === season && entry.episode === episode;
+  entry.episodes[key] = { progress: p, at: Date.now(), name: name || old.name || "" };
+  entry.season = season;
+  entry.episode = episode;
+  // Don't carry the previous episode's name over when moving to a different one.
+  entry.episodeName = name || old.name || (sameEpisode ? entry.episodeName || "" : "");
+  return saveWatchEntry(m, entry);
+}
+
+function markSeason(m, eps, watched, counts = null) {
+  const list = (eps || []).filter(e => e && e.episode_number);
+  if (!list.length) return;
+  const entry = ensureWatch(m);
+  if (entry.media !== "tv") return;
+  if (counts && Object.keys(counts).length) entry.seasonCounts = Object.assign(entry.seasonCounts || {}, counts);
+  entry.episodes = entry.episodes || {};
+  const now = Date.now();
+  for (const ep of list) {
+    const key = `${ep.season_number}:${ep.episode_number}`;
+    entry.episodes[key] = { progress: watched ? 100 : 0, at: now, name: ep.name || (entry.episodes[key] || {}).name || "" };
+  }
+  const first = list[0], last = list[list.length - 1];
+  entry.season = watched ? last.season_number : first.season_number;
+  entry.episode = watched ? last.episode_number : first.episode_number;
+  entry.episodeName = watched ? (last.name || "") : (first.name || "");
+  saveWatchEntry(m, entry);
+}
+
+function markSeries(m, d, watched) {
+  const counts = seasonCountsFrom(d);
+  const seasons = Object.keys(counts).map(Number).filter(s => s > 0 && counts[s] > 0).sort((a, b) => a - b);
+  if (!seasons.length) return;
+  const entry = ensureWatch(m);
+  if (entry.media !== "tv") return;
+  entry.seasonCounts = Object.assign(entry.seasonCounts || {}, counts);
+  const now = Date.now();
+  if (!watched) {
+    entry.episodes = {}; // start the whole show over
+    entry.season = seasons[0];
+    entry.episode = 1;
+    entry.episodeName = "";
+  } else {
+    entry.episodes = entry.episodes || {};
+    for (const s of seasons) {
+      for (let e = 1; e <= counts[s]; e++) {
+        const key = `${s}:${e}`;
+        entry.episodes[key] = { progress: 100, at: now, name: (entry.episodes[key] || {}).name || "" };
+      }
+    }
+    const lastSeason = seasons[seasons.length - 1];
+    entry.season = lastSeason;
+    entry.episode = counts[lastSeason];
+    entry.episodeName = "";
+  }
+  saveWatchEntry(m, entry);
+}
+
+function clearTitleWatch(m) {
+  const map = getWatchMap();
+  delete map[watchKey(m)];
+  setWatchMap(map);
+  emitWatchChange(null);
+}
+
+function seriesWatchLine(m) {
+  const bar = el("div", { class: "ep-bar", role: "progressbar", "aria-valuemin": "0",
+    "aria-valuemax": "100", "aria-valuenow": "0" }, el("span"));
+  const text = el("span", { class: "ep-pct" });
+  const line = el("div", { class: "watch-line" }, bar, text);
+  const draw = () => {
+    const entry = findWatch(m);
+    const s = entry ? entry.season || 0 : 0;
+    const e = entry ? entry.episode || 0 : 0;
+    const p = s && e ? episodePercent(entry, s, e) : 0;
+    bar.firstChild.style.width = p + "%";
+    bar.classList.toggle("done", p >= 100);
+    bar.setAttribute("aria-valuenow", String(p));
+    text.textContent = s && e ? `S${s} E${e} · ${p}% watched` : "Not started";
+  };
+  onWatchChange(draw);
+  draw();
+  return line;
+}
+
+function isSeriesWatched(m, d) {
+  const entry = findWatch(m);
+  const counts = seasonCountsFrom(d);
+  let total = 0;
+  for (const [s, n] of Object.entries(counts)) {
+    for (let e = 1; e <= n; e++) {
+      total++;
+      if (episodePercent(entry, Number(s), e) < 100) return false;
+    }
+  }
+  return total > 0;
+}
+
+function seriesWatchButton(m, d) {
+  const isWatched = () => isSeriesWatched(m, d);
+  const b = el("button", { type: "button", class: "fav" });
+  const draw = () => {
+    const on = isWatched();
+    b.textContent = on ? "✓ Watched" : "✓ Mark series watched";
+    b.title = on ? "Clear every watched episode of this show" : "Mark every episode of this show as watched";
+    b.classList.toggle("on", on);
+  };
+  b.addEventListener("click", () => {
+    if (!d || !Object.keys(seasonCountsFrom(d)).length) return;
+    const on = isWatched();
+    const message = on
+      ? `Clear all watch progress for ${m.title || m.name}?`
+      : `Mark every episode of ${m.title || m.name} as watched?`;
+    if (!confirm(message)) return;
+    markSeries(m, d, !on);
+  });
+  onWatchChange(draw);
+  draw();
+  return b;
+}
+
+function toggleEpisodeWatched(m, ep, currentlyWatched, counts = null) {
+  setEpisodeProgress(m, ep.season_number, ep.episode_number,
+    currentlyWatched ? 0 : 100, ep.name || "", counts);
+}
+
+function movieWatchedButton(m) {
+  const isWatched = () => {
+    const entry = findWatch(m);
+    return !!(entry && entry.watched);
+  };
+  const b = el("button", { type: "button", class: "fav" });
+  const draw = () => {
+    const on = isWatched();
+    b.textContent = on ? "✓ Watched" : "✓ Mark watched";
+    b.title = on ? "Remove the watched mark from this movie" : "Mark this movie as watched";
+    b.classList.toggle("on", on);
+  };
+  b.addEventListener("click", () => setMovieWatched(m, !isWatched()));
+  onWatchChange(draw);
+  draw();
+  return b;
+}
+
+let apiKey = store.get(KEY_STORE) || "";
+
+// Standard TMDB genres, used before the API key is entered (and refreshed from
+// TMDB once the key works) so the Genre dropdown is always complete.
+const BUILTIN_GENRES = {
+  movie: [
+    { id: 28, name: "Action" }, { id: 12, name: "Adventure" }, { id: 16, name: "Animation" },
+    { id: 35, name: "Comedy" }, { id: 80, name: "Crime" }, { id: 99, name: "Documentary" },
+    { id: 18, name: "Drama" }, { id: 10751, name: "Family" }, { id: 14, name: "Fantasy" },
+    { id: 36, name: "History" }, { id: 27, name: "Horror" }, { id: 10402, name: "Music" },
+    { id: 9648, name: "Mystery" }, { id: 10749, name: "Romance" }, { id: 878, name: "Science Fiction" },
+    { id: 10770, name: "TV Movie" }, { id: 53, name: "Thriller" }, { id: 10752, name: "War" },
+    { id: 37, name: "Western" },
+  ],
+  tv: [
+    { id: 10759, name: "Action & Adventure" }, { id: 16, name: "Animation" }, { id: 35, name: "Comedy" },
+    { id: 80, name: "Crime" }, { id: 99, name: "Documentary" }, { id: 18, name: "Drama" },
+    { id: 10751, name: "Family" }, { id: 10762, name: "Kids" }, { id: 9648, name: "Mystery" },
+    { id: 10763, name: "News" }, { id: 10764, name: "Reality" }, { id: 10765, name: "Sci-Fi & Fantasy" },
+    { id: 10766, name: "Soap" }, { id: 10767, name: "Talk" }, { id: 10768, name: "War & Politics" },
+    { id: 37, name: "Western" },
+  ],
+};
+
+let genreNames = { movie: {}, tv: {} };
+let genreLists = { movie: [], tv: [] };
+for (const [type, list] of Object.entries(BUILTIN_GENRES)) {
+  genreLists[type] = list.slice();
+  for (const g of list) genreNames[type][g.id] = g.name;
+}
+
+// "Genres" TMDB doesn't offer as genres; each maps to TMDB keywords and/or a
+// genre+language combination. TV merges Sci-Fi & Fantasy (10765), so those two
+// are split via keywords. Anime = Animation + Japanese (the complete set, since
+// the "anime" keyword alone misses many titles). Niche genres skip the min-votes
+// filter, since those titles rarely reach 50 votes.
+const PSEUDO_GENRES = {
+  anime:   { name: "Anime",   genre: 16, language: "ja", noMinVotes: true },
+  scifi:   { name: "Sci-Fi",  keywords: [281358] },
+  fantasy: { name: "Fantasy", keywords: [293198] },
+  martialarts: { name: "Martial Arts", keywords: [779, 780, 184656], noMinVotes: true },
+};
+
+function mediaType() {
+  return $("type").value === "tv" ? "tv" : "movie";
+}
+
+function noun(count = 2) {
+  const word = mediaType() === "tv" ? "show" : "movie";
+  return count === 1 ? word : word + "s";
+}
+
+// TV results use name/first_air_date; copy them to title/release_date so the rest of the
+// page (cards, sorting, year filters) handles movies and shows the same way.
+function normalize(results, type) {
+  return results.map(r => ({
+    ...r,
+    title: r.title ?? r.name,
+    release_date: r.release_date ?? r.first_air_date,
+    media: type,
+  }));
+}
+
+// The sort dropdown uses movie field names; TV's equivalent is first_air_date.
+function dateField(type) {
+  return type === "tv" ? "first_air_date" : "primary_release_date";
+}
+let countryNames = {};
+let languageNames = {};
+const TMDB_PAGE_SIZE = 20;
+let state = freshState();
+
+// buffer: fetched and verified movies waiting for the next "Load more" (browse mode).
+// found/limit: every search result loaded so far, and how many of them to show (search mode).
+function freshState() {
+  return {
+    page: 0, totalPages: 0, total: 0, shown: 0, lastYear: null, grid: null, loading: false,
+    buffer: [], found: [], limit: 0,
+  };
+}
+
+function perPage() {
+  return parseInt($("perPage").value, 10) || TMDB_PAGE_SIZE;
+}
+
+// TMDB returns 20 per request. Client-side filters (country, audio, keyword
+// pseudo-genres) drop results, so oversample generously to actually fill the
+// requested page size; unfiltered browsing still stops after the first page.
+function maxRequests() {
+  return Math.ceil(perPage() / TMDB_PAGE_SIZE) + 25;
+}
+
+function hasMorePages(s) {
+  return s.page === 0 || s.page < s.totalPages;
+}
+
+function searchQuery() {
+  return $("query").value.trim();
+}
+
+// v4 read access tokens are long JWTs sent as a Bearer header; v3 keys go in the query string.
+async function tmdb(path, params = {}) {
+  const url = new URL(API + path);
+  const isToken = apiKey.length > 40;
+  if (!isToken) url.searchParams.set("api_key", apiKey);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== "" && v != null) url.searchParams.set(k, v);
+  }
+  const res = await fetch(url, isToken ? { headers: { Authorization: "Bearer " + apiKey } } : {});
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body.status_message || `TMDB error ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+function showKeyPanel(show) {
+  $("keyPanel").classList.toggle("hidden", !show);
+  if (show) $("keyInput").focus();
+}
+
+function setStatus(msg, isError = false) {
+  $("status").textContent = msg;
+  $("status").classList.toggle("error", isError);
+}
+
+function updateSettingsSummary() {
+  const favs = getFavs().length;
+  const tracked = Object.keys(getWatchMap()).length;
+  $("settingsKeyStatus").textContent = apiKey
+    ? "A TMDB API key is active in this browser."
+    : "No API key is saved in this browser.";
+  const parts = [];
+  if (favs) parts.push(`${favs} favourite${favs === 1 ? "" : "s"}`);
+  if (tracked) parts.push(`${tracked} title${tracked === 1 ? "" : "s"} in watch history`);
+  $("settingsDataSummary").textContent = parts.length
+    ? parts.join(" · ") + "."
+    : "No favourites or watch history stored.";
+}
+
+function fillSettingsRegions() {
+  const sel = $("settingsRegion");
+  const list = regionList || [{ iso_3166_1: defaultWatchRegion, english_name: countryNames[defaultWatchRegion] || defaultWatchRegion }];
+  sel.replaceChildren(...list.map(r => new Option(r.english_name, r.iso_3166_1)));
+  if (!list.some(r => r.iso_3166_1 === defaultWatchRegion)) {
+    sel.add(new Option(countryNames[defaultWatchRegion] || defaultWatchRegion, defaultWatchRegion));
+  }
+  sel.value = defaultWatchRegion;
+}
+
+async function loadSettingsRegions() {
+  fillSettingsRegions();
+  const note = $("settingsRegionNote");
+  if (!apiKey) {
+    note.textContent = "Enter a TMDB API key to load the full country list.";
+    return;
+  }
+  try {
+    await loadRegions();
+    fillSettingsRegions();
+    note.textContent = "";
+  } catch {
+    note.textContent = "Could not load the country list. Your current country is still available.";
+  }
+}
+
+function openSettings() {
+  updateSettingsSummary();
+  fillSettingsRegions();
+  loadSettingsRegions();
+  const dlg = $("settings");
+  if (!dlg.open) dlg.showModal();
+}
+
+function closeSettings() {
+  const dlg = $("settings");
+  if (dlg.open) dlg.close();
+}
+
+function exitApp() {
+  if (window.AndroidApp && typeof window.AndroidApp.exitApp === "function") {
+    window.AndroidApp.exitApp();
+    return;
+  }
+  window.close();
+  setTimeout(() => {
+    if (!window.closed) setStatus("This browser tab cannot close itself — close the tab or window to exit.");
+  }, 150);
+}
+
+function updateModeUI() {
+  const mode = $("mode").value;
+  $("fromWrap").classList.toggle("hidden", mode === "all");
+  $("toWrap").classList.toggle("hidden", mode !== "range");
+  $("fromWrap").firstChild.textContent = mode === "range" ? "From " : "Year ";
+}
+
+function fillDecades() {
+  const sel = $("decade");
+  for (let d = Math.floor(THIS_YEAR / 10) * 10; d >= 1900; d -= 10) {
+    sel.add(new Option(`${d}s`, d));
+  }
+}
+
+const DEFAULTS = {
+  type: "movie", query: "", mode: "all", yearFrom: THIS_YEAR, yearTo: THIS_YEAR, decade: "",
+  sort: "primary_release_date.desc", genre: "", country: "", coprod: "include",
+  language: "", minVotes: "0", perPage: "20", kwMatch: "any", audio: "",
+};
+
+function resetFilters() {
+  // Drop anything still loading so results from the old filters cannot land afterwards.
+  state = freshState();
+  cancelQueuedDetails();
+  for (const [id, value] of Object.entries(DEFAULTS)) $(id).value = value;
+  keywords = [];
+  renderChips();
+  kwPicker.reset();
+  person = null;
+  renderPersonChip();
+  personPicker.reset();
+  fillGenres("");
+  updateModeUI();
+  updateTypeUI();
+  updateFilterUI();
+  clearSearchPending();
+  setFavsActive(false);
+  $("results").innerHTML = "";
+  $("loadMore").classList.add("hidden");
+  $("loadMore").disabled = false;
+  savePrefs();
+  setStatus("Filters reset — press Search to load results.");
+}
+
+function savePrefs() {
+  const prefs = {};
+  for (const id of ["type", "mode", "yearFrom", "yearTo", "sort", "genre", "country", "coprod", "language", "minVotes", "perPage", "kwMatch", "audio"]) prefs[id] = $(id).value;
+  prefs.keywords = keywords;
+  prefs.person = person;
+  store.set(PREFS_STORE, JSON.stringify(prefs));
+}
+
+function loadPrefs() {
+  let prefs = {};
+  try { prefs = JSON.parse(store.get(PREFS_STORE)) || {}; } catch {}
+  $("yearFrom").value = prefs.yearFrom || THIS_YEAR;
+  $("yearTo").value = prefs.yearTo || THIS_YEAR;
+  for (const id of ["type", "mode", "sort", "coprod", "minVotes", "perPage", "kwMatch"]) if (prefs[id]) $(id).value = prefs[id];
+  keywords = Array.isArray(prefs.keywords) ? prefs.keywords : [];
+  renderChips();
+  person = prefs.person && prefs.person.id ? prefs.person : null;
+  renderPersonChip();
+  return prefs;
+}
+
+// ---- Type-ahead picker: TMDB suggestions in a dropdown under an input (keywords, actor) ----
+function createPicker({ input, box, search, renderItem, onPick, onBackspaceEmpty, emptyText }) {
+  let timer, items = [], active = 0;
+
+  function hide() {
+    box.classList.add("hidden");
+    items = [];
+  }
+
+  function highlight(i) {
+    const buttons = box.querySelectorAll("button");
+    if (!buttons.length) return;
+    active = (i + buttons.length) % buttons.length;
+    buttons.forEach((b, j) => b.classList.toggle("active", j === active));
+    buttons[active].scrollIntoView({ block: "nearest" });
+  }
+
+  function pick(item) {
+    input.value = "";
+    hide();
+    onPick(item);
+  }
+
+  function show(list, query) {
+    items = list;
+    active = 0;
+    box.replaceChildren();
+    if (!list.length) box.append(el("div", { class: "empty" }, emptyText(query)));
+    list.forEach((item, i) => box.append(el("button", {
+      type: "button", class: i === active ? "active" : "",
+      // mousedown + preventDefault keeps focus in the input so the list doesn't close first
+      onmousedown: e => { e.preventDefault(); pick(item); },
+    }, renderItem(item))));
+    box.classList.remove("hidden");
+  }
+
+  async function suggest() {
+    const query = input.value.trim();
+    if (!query || !apiKey) { hide(); return; }
+    try {
+      const list = await search(query);
+      // Ignore if they typed more, or left the box, while this was loading.
+      if (query !== input.value.trim() || document.activeElement !== input) return;
+      show(list, query);
+    } catch {
+      hide();
+    }
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(suggest, 300);
+  });
+  input.addEventListener("keydown", e => {
+    const open = !box.classList.contains("hidden");
+    if (e.key === "ArrowDown" && open) { e.preventDefault(); highlight(active + 1); }
+    else if (e.key === "ArrowUp" && open) { e.preventDefault(); highlight(active - 1); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      if (open && items[active]) pick(items[active]);
+    } else if (e.key === "Escape") hide();
+    else if (e.key === "Backspace" && !input.value && onBackspaceEmpty) onBackspaceEmpty();
+  });
+  input.addEventListener("blur", hide);
+  input.parentElement.addEventListener("click", e => { if (e.target === e.currentTarget) input.focus(); });
+
+  return {
+    reset() {
+      clearTimeout(timer);
+      input.value = "";
+      hide();
+    },
+  };
+}
+
+// Exact and starts-with matches first, then the rest in TMDB's order.
+function rankByName(list, query) {
+  const q = query.toLowerCase();
+  const rank = x => (x.name.toLowerCase() === q ? 0 : x.name.toLowerCase().startsWith(q) ? 1 : 2);
+  return list.map((x, i) => ({ ...x, i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
+}
+
+// ---- Keywords: picked from TMDB suggestions, shown as removable chips ----
+let keywords = []; // [{ id, name }]
+
+const kwPicker = createPicker({
+  input: $("kwInput"),
+  box: $("kwSuggest"),
+  search: async query => rankByName((await tmdb("/search/keyword", { query })).results, query).slice(0, 12),
+  renderItem: k => k.name,
+  onPick: addKeyword,
+  onBackspaceEmpty: () => { if (keywords.length) removeKeyword(keywords[keywords.length - 1].id); },
+  emptyText: q => `No keywords matching “${q}”`,
+});
+
+function renderChips() {
+  const box = $("kwChips");
+  box.innerHTML = "";
+  for (const k of keywords) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = k.name;
+    const x = document.createElement("button");
+    x.type = "button";
+    x.textContent = "×";
+    x.title = `Remove “${k.name}”`;
+    x.addEventListener("click", () => removeKeyword(k.id));
+    chip.append(x);
+    box.append(chip);
+  }
+}
+
+function addKeyword(k) {
+  if (!keywords.some(x => x.id === k.id)) keywords.push({ id: k.id, name: k.name });
+  renderChips();
+  markFiltersPending();
+}
+
+function removeKeyword(id) {
+  keywords = keywords.filter(k => k.id !== id);
+  renderChips();
+  markFiltersPending();
+}
+
+// ---- Actor: one person at a time; the list then comes from their credits ----
+let person = null; // { id, name, profile_path, known_for_department }
+
+const personPicker = createPicker({
+  input: $("personInput"),
+  box: $("personSuggest"),
+  search: async query => (await tmdb("/search/person", { query, include_adult: "false" })).results.slice(0, 10),
+  renderItem: p => el("span", { class: "opt" },
+    p.profile_path
+      ? el("img", { src: IMG_BASE + "w92" + p.profile_path, alt: "", loading: "lazy" })
+      : el("span", { class: "face" }, "👤"),
+    el("span", {}, p.name, el("small", {}, [
+      p.known_for_department,
+      (p.known_for || []).map(k => k.title || k.name).filter(Boolean).slice(0, 2).join(", "),
+    ].filter(Boolean).join(" · ")))),
+  onPick: p => setPerson(p),
+  onBackspaceEmpty: () => { if (person) setPerson(null); },
+  emptyText: q => `No people matching “${q}”`,
+});
+
+function renderPersonChip() {
+  const box = $("personChip");
+  box.replaceChildren();
+  if (person) {
+    box.append(el("span", { class: "chip" }, person.name,
+      el("button", { type: "button", title: `Remove “${person.name}”`, onclick: () => setPerson(null) }, "×")));
+  }
+  $("personInput").placeholder = person ? "Change actor…" : "e.g. Tom Hanks";
+}
+
+// Picking someone switches Years to "All years" so their whole career shows; narrow it again if you like.
+// The picker only stages the filter — Search applies it. "Show all on the main page"
+// passes search: true because its whole point is to replace the current results.
+function setPerson(p, { showAllYears = true, search = false } = {}) {
+  person = p ? { id: p.id, name: p.name, profile_path: p.profile_path, known_for_department: p.known_for_department } : null;
+  if (person && showAllYears) {
+    $("mode").value = "all";
+    updateModeUI();
+  }
+  renderPersonChip();
+  if (search) browse();
+  else markFiltersPending();
+}
+
+// Title search and actor lists are filtered and sorted in the page instead of by TMDB's Discover.
+function clientMode() {
+  return !!(searchQuery() || person);
+}
+
+const personCache = new Map();
+
+function personDetails(id) {
+  if (!personCache.has(id)) {
+    const p = tmdb(`/person/${id}`, { append_to_response: "movie_credits,tv_credits,external_ids" })
+      .catch(e => { personCache.delete(id); throw e; });
+    personCache.set(id, p);
+  }
+  return personCache.get(id);
+}
+
+const HIDE_SELF_STORE = "hideSelfAppearances";
+const SELF_ROLE = /^(self|himself|herself|themselves)\b/i;
+const TALK_NEWS_GENRES = [10767, 10763];
+
+function hideSelfAppearances() {
+  return store.get(HIDE_SELF_STORE) !== "0";
+}
+
+// One list item per title from a person's credits: their acting roles, plus jobs in their own
+// department (so a director's films show up too). m.role is the text shown on the card.
+function personCredits(d, type) {
+  const credits = (type === "tv" ? d.tv_credits : d.movie_credits) || {};
+  const dept = d.known_for_department && d.known_for_department !== "Acting" ? d.known_for_department : null;
+  const byId = new Map();
+  const entry = c => {
+    if (!byId.has(c.id)) byId.set(c.id, { ...c, characters: [], jobs: [], episodes: 0 });
+    return byId.get(c.id);
+  };
+  for (const c of credits.cast || []) {
+    const e = entry(c);
+    if (c.character && !e.characters.includes(c.character)) e.characters.push(c.character);
+    e.episodes += c.episode_count || 0;
+  }
+  for (const c of dept ? credits.crew || [] : []) {
+    if (c.department !== dept) continue;
+    const e = entry(c);
+    if (c.job && !e.jobs.includes(c.job)) e.jobs.push(c.job);
+  }
+  return normalize([...byId.values()], type).map(m => {
+    const parts = [];
+    if (m.characters.length) parts.push("as " + m.characters.join(" / "));
+    parts.push(...m.jobs);
+    if (type === "tv" && m.episodes) parts.push(`${m.episodes} ep.`);
+    const selfOnly = !m.jobs.length && m.characters.length > 0 && m.characters.every(ch => SELF_ROLE.test(ch));
+    const talkOrNews = (m.genre_ids || []).some(g => TALK_NEWS_GENRES.includes(g));
+    return { ...m, role: parts.join(" · "), selfAppearance: selfOnly || talkOrNews };
+  });
+}
+
+function keywordParam() {
+  return keywords.map(k => k.id).join($("kwMatch").value === "all" ? "," : "|");
+}
+
+function yearRange() {
+  const mode = $("mode").value;
+  if (mode === "all") return null;
+  let from = parseInt($("yearFrom").value, 10) || THIS_YEAR;
+  let to = parseInt($("yearTo").value, 10) || from;
+  if (mode === "single") to = from;
+  if (from > to) [from, to] = [to, from];
+  return { from, to };
+}
+
+function buildParams(page) {
+  const years = yearRange();
+  const date = dateField(mediaType());
+  const genre = $("genre").value;
+  const pseudo = PSEUDO_GENRES[genre];
+
+  const params = {
+    sort_by: $("sort").value.replace("primary_release_date", date),
+    include_adult: "false",
+    with_genres: pseudo ? "" : genre,
+    with_origin_country: $("country").value,
+    with_original_language: $("language").value,
+    with_keywords: keywordParam(), // "|" = any, "," = all
+    "vote_count.gte": $("minVotes").value,
+    page,
+  };
+  if (pseudo) {
+    if (pseudo.genre) {
+      params.with_genres = String(pseudo.genre);
+      if (pseudo.language) params.with_original_language = pseudo.language;
+    }
+    if (pseudo.keywords) {
+      // A pseudo-genre is a set of keywords every result must match (OR within
+      // the set), on top of the chips (also OR'd when a pseudo-genre is active).
+      params.with_keywords = [...pseudo.keywords, ...keywords.map(k => k.id)].join("|");
+    }
+    if (pseudo.noMinVotes) delete params["vote_count.gte"];
+  }
+  if (mediaType() === "movie") params.include_video = "false";
+  if (years) {
+    params[`${date}.gte`] = `${years.from}-01-01`;
+    params[`${date}.lte`] = `${years.to}-12-31`;
+  }
+  // Hide titles that have not been released yet.
+  const lte = params[`${date}.lte`];
+  if (!lte || lte > TODAY) params[`${date}.lte`] = TODAY;
+  return params;
+}
+
+// 950 → "950", 12431 → "12.4K", 1250000 → "1.3M"
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+function card(m, { heart = true } = {}) {
+  const a = document.createElement("a");
+  a.className = "card";
+  a.href = tmdbTitleUrl(m);
+  a.target = "_blank";
+  a.rel = "noopener";
+  // Plain click opens the details panel; ctrl/cmd/shift/middle-click still opens the linked site in a new tab.
+  a.addEventListener("click", e => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openDetails(m);
+  });
+  const year = (m.release_date || "").slice(0, 4) || "—";
+  const g = (m.genre_ids || []).map(id => genreNames[m.media][id]).filter(Boolean).slice(0, 2).join(", ");
+  const votes = m.vote_count || 0;
+  const rating = m.vote_average && votes ? `★ ${m.vote_average.toFixed(1)} (${compact.format(votes)})` : "";
+  const ratingTip = rating
+    ? `Rated ${m.vote_average.toFixed(1)}/10 by ${votes.toLocaleString()} TMDB user${votes === 1 ? "" : "s"}`
+    : "No TMDB ratings yet";
+
+  if (m.poster_path) {
+    const img = document.createElement("img");
+    img.className = "poster";
+    img.loading = "lazy";
+    img.src = IMG + m.poster_path;
+    img.alt = m.title;
+    a.append(img);
+  } else {
+    const ph = document.createElement("div");
+    ph.className = "noposter";
+    ph.textContent = m.title;
+    a.append(ph);
+  }
+  const enBadge = el("span", { class: "en-badge hidden" }, "EN");
+  a.append(enBadge);
+  if (heart) a.append(cardFavHeart(m));
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const t = document.createElement("div");
+  t.className = "title";
+  t.textContent = m.title;
+  const s = document.createElement("div");
+  s.className = "sub";
+  // Countries, audio languages and season counts fill in once the details arrive.
+  const fill = () => {
+    const countries = m.countries === undefined ? "…" : (m.countries || []).join(", ");
+    const seasons = m.media === "tv" && m.number_of_seasons
+      ? `${m.number_of_seasons} season${m.number_of_seasons === 1 ? "" : "s"}`
+      : "";
+    s.replaceChildren();
+    s.append([year, seasons, rating, g, countries].filter(Boolean).join(" · "));
+    const langs = m.audioLanguages;
+    const sel = audioLang(m);
+    const selName = audioLangName(sel);
+    const has = !!langs && langs.includes(sel);
+    if (has) {
+      s.append(" · ", el("span", {
+        class: "sub-en",
+        title: `${selName} audio available · ` + langs.map(c => c.toUpperCase()).join(", "),
+      }, sel.toUpperCase()));
+    }
+    enBadge.classList.toggle("hidden", !has);
+    enBadge.textContent = sel.toUpperCase();
+    enBadge.title = has ? `${selName} audio available · ` + langs.map(c => c.toUpperCase()).join(", ") : "";
+    const countryTip = m.countries && m.countries.length
+      ? "Countries of origin: " + m.countries.map(c => countryNames[c] || c).join(", ")
+      : "";
+    s.title = [ratingTip, countryTip].filter(Boolean).join("\n");
+  };
+  fill();
+  if (m.countries === undefined || m.audioLanguages === undefined || (m.media === "tv" && m.number_of_seasons === undefined)) {
+    withDetails([m]).then(fill);
+  }
+  meta.append(t, s);
+  if (m.role) meta.append(el("div", { class: "sub role" }, m.role)); // actor lists: their character or job
+  a.append(meta);
+  return a;
+}
+
+// When sorted by date, results arrive in year order, so split them under year headings.
+function render(movies) {
+  const byDate = $("sort").value.startsWith("primary_release_date");
+  const results = $("results");
+  for (const m of movies) {
+    const year = (m.release_date || "").slice(0, 4) || "Unknown";
+    if (!state.grid || (byDate && year !== state.lastYear)) {
+      if (byDate) {
+        const h = document.createElement("h2");
+        h.className = "year";
+        h.textContent = year;
+        results.append(h);
+      }
+      state.grid = document.createElement("div");
+      state.grid.className = "grid";
+      results.append(state.grid);
+      state.lastYear = year;
+    }
+    state.grid.append(card(m));
+  }
+}
+
+// List results don't say which country a movie is from, so each one is checked against its details.
+const detailsCache = new Map();
+
+// Every card looks up its details, so cap how many requests run at once to stay under TMDB's rate limit.
+const DETAILS_CONCURRENCY = 8;
+const detailsQueue = [];
+let detailsActive = 0;
+
+function runLimited(fn) {
+  return new Promise((resolve, reject) => {
+    detailsQueue.push({ fn, resolve, reject });
+    pumpDetails();
+  });
+}
+
+function pumpDetails() {
+  while (detailsActive < DETAILS_CONCURRENCY && detailsQueue.length) {
+    const { fn, resolve, reject } = detailsQueue.shift();
+    detailsActive++;
+    fn().then(resolve, reject).finally(() => { detailsActive--; pumpDetails(); });
+  }
+}
+
+// Drops lookups that haven't started yet (for cards that are no longer on screen).
+function cancelQueuedDetails() {
+  for (const job of detailsQueue.splice(0)) job.reject(new Error("cancelled"));
+}
+
+// Movie and TV ids overlap, so the cache key includes the type.
+function titleDetails(m) {
+  const key = `${m.media}:${m.id}`;
+  if (!detailsCache.has(key)) {
+    const p = runLimited(() => tmdb(`/${m.media}/${m.id}`, { append_to_response: "keywords" }))
+      .catch(e => { detailsCache.delete(key); throw e; });
+    detailsCache.set(key, p);
+  }
+  return detailsCache.get(key);
+}
+
+function originCountries(d) {
+  if (d.origin_country && d.origin_country.length) return d.origin_country;
+  return (d.production_countries || []).map(c => c.iso_3166_1);
+}
+
+// Adds m.countries, m.keywordIds and m.audioLanguages from the movie's details
+// (null if the lookup failed). The audio languages power the EN badge on cards.
+async function withDetails(movies) {
+  await Promise.all(movies.map(async m => {
+    if (m.countries !== undefined && m.audioLanguages !== undefined &&
+        (m.media !== "tv" || m.number_of_seasons !== undefined)) return;
+    try {
+      const d = await titleDetails(m);
+      m.countries = originCountries(d);
+      // Movies list them under keywords.keywords, TV under keywords.results.
+      const kw = (d.keywords && (d.keywords.keywords || d.keywords.results)) || [];
+      m.keywordIds = kw.map(k => k.id);
+      m.audioLanguages = (d.spoken_languages || []).map(l => l.iso_639_1).filter(Boolean);
+      m.number_of_seasons = d.number_of_seasons || 0;
+    } catch {
+      m.countries = null;
+      m.keywordIds = null;
+      m.audioLanguages = null;
+      m.number_of_seasons = null;
+    }
+  }));
+  return movies;
+}
+
+// Keeps only movies whose own origin countries include the selected one (or are exactly
+// that one, when co-productions are excluded). In title search and actor lists, TMDB can't
+// filter by keyword either, so keywords are checked here too.
+async function verifyDetails(movies) {
+  const country = $("country").value;
+  const pseudo = clientMode() ? PSEUDO_GENRES[$("genre").value] : null;
+  const kwIds = clientMode() ? keywords.map(k => k.id) : [];
+  const needKeywords = !!(pseudo && pseudo.keywords); // keyword pseudo-genres need each title's keywords
+  const audio = $("audio").value; // "" all, "en" English audio, "orig" original audio only
+  const needAudio = !!audio;
+  if (!country && !kwIds.length && !needKeywords && !needAudio) return movies;
+  const onlyThis = $("coprod").value === "exclude";
+  const matchAll = $("kwMatch").value === "all";
+  await withDetails(movies);
+  return movies.filter(m => {
+    if (country) {
+      if (!m.countries) { if (onlyThis) return false; } // lookup failed: keep unless strict
+      else if (!m.countries.includes(country)) return false;
+      else if (onlyThis && !m.countries.every(c => c === country)) return false;
+    }
+    if (pseudo && pseudo.keywords && !(m.keywordIds || []).some(id => pseudo.keywords.includes(id))) return false;
+    if (kwIds.length) {
+      if (!m.keywordIds) return false;
+      const has = id => m.keywordIds.includes(id);
+      if (matchAll ? !kwIds.every(has) : !kwIds.some(has)) return false;
+    }
+    if (audio) {
+      if (!m.audioLanguages) return false;
+      if (audio === "orig") {
+        if (!m.audioLanguages.every(l => l === m.original_language)) return false;
+      } else if (!m.audioLanguages.includes(audio)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+// TMDB's title search and person credits ignore genre/language/date/sort, so those are applied here.
+// Min. votes is skipped so it doesn't hide the title you typed or the actor's smaller roles.
+function matchesFilters(m) {
+  // With an actor picked, the title box narrows their list instead of searching TMDB.
+  const query = person ? searchQuery().toLowerCase() : "";
+  if (query && ![m.title, m.original_title, m.original_name].some(t => t && t.toLowerCase().includes(query))) return false;
+  const genre = $("genre").value;
+  const pseudo = PSEUDO_GENRES[genre];
+  if (pseudo) {
+    if (pseudo.genre) {
+      if (!(m.genre_ids || []).includes(pseudo.genre)) return false;
+      if (pseudo.language && m.original_language !== pseudo.language) return false;
+    } else if (pseudo.keywords) {
+      // Keyword lists arrive later via verifyDetails; only drop titles we already know fail.
+      if (m.keywordIds && !m.keywordIds.some(id => pseudo.keywords.includes(id))) return false;
+    }
+  } else {
+    const gid = parseInt(genre, 10);
+    if (gid && !(m.genre_ids || []).includes(gid)) return false;
+  }
+  const lang = pseudo && pseudo.language ? "" : $("language").value;
+  if (lang && m.original_language !== lang) return false;
+  const audio = $("audio").value;
+  if (audio) {
+    // Audio lists arrive later via verifyDetails; only drop titles we already know fail.
+    if (m.audioLanguages) {
+      if (audio === "orig") {
+        if (!m.audioLanguages.every(l => l === m.original_language)) return false;
+      } else if (!m.audioLanguages.includes(audio)) {
+        return false;
+      }
+    }
+  }
+  const date = m.release_date || "";
+  const years = yearRange();
+  if (years) {
+    const y = parseInt(date.slice(0, 4), 10);
+    if (!y || y < years.from || y > years.to) return false;
+  }
+  if (!date || date > TODAY) return false;
+  return true;
+}
+
+function sortFound(list, sort = $("sort").value) {
+  const byDate = (a, b) => (a.release_date || "").localeCompare(b.release_date || "");
+  const undated = m => (m.release_date ? 0 : 1); // undated titles always go last
+  const cmp = {
+    "primary_release_date.desc": (a, b) => undated(a) - undated(b) || byDate(b, a),
+    "primary_release_date.asc": (a, b) => undated(a) - undated(b) || byDate(a, b),
+    "popularity.desc": (a, b) => (b.popularity || 0) - (a.popularity || 0),
+    "vote_average.desc": (a, b) => (b.vote_average || 0) - (a.vote_average || 0),
+  }[sort];
+  return list.slice().sort(cmp);
+}
+
+// Loads search pages until there are enough matches for one more batch, then re-renders
+// everything so sorting and year headings stay correct across all loaded results.
+async function fetchSearchPages(s) {
+  const query = searchQuery();
+  const type = mediaType();
+  const years = yearRange();
+  const params = { query, include_adult: "false" };
+  if (years && years.from === years.to) {
+    params[type === "tv" ? "first_air_date_year" : "primary_release_year"] = years.from;
+  }
+
+  s.limit += perPage();
+  // An actor's credits arrive in one response, so there's nothing more to page through afterwards.
+  if (person && s.page === 0) {
+    const d = await personDetails(person.id);
+    if (s !== state) return;
+    const hideSelf = hideSelfAppearances();
+    s.found = personCredits(d, type).filter(m => !(hideSelf && m.selfAppearance));
+    s.page = s.totalPages = 1;
+  }
+  let matches, requests = 0;
+  while (true) {
+    matches = await verifyDetails(s.found.filter(matchesFilters));
+    if (s !== state) return; // a newer search or filter change replaced this one
+    if (matches.length >= s.limit || !hasMorePages(s) || requests >= maxRequests()) break;
+    const data = await tmdb(`/search/${type}`, { ...params, page: s.page + 1 });
+    if (s !== state) return;
+    s.page = data.page;
+    s.totalPages = Math.min(data.total_pages, 500);
+    s.found.push(...normalize(data.results, type));
+    requests++;
+  }
+
+  const shown = sortFound(matches).slice(0, s.limit);
+  $("results").innerHTML = "";
+  s.grid = null;
+  s.lastYear = null;
+  render(shown);
+  const more = matches.length > s.limit || hasMorePages(s);
+  const what = [person ? `with ${person.name}` : "", query ? `matching “${query}”` : ""].filter(Boolean).join(" ");
+  setStatus(shown.length
+    ? `Showing ${shown.length} of ${matches.length} ${noun(matches.length)} ${what}` +
+      (hasMorePages(s) ? " found so far" : "")
+    : `No ${noun()} ${what} with these filters${more ? " yet — try Load more" : "."}`);
+  $("loadMore").classList.toggle("hidden", !more);
+}
+
+async function fetchPage() {
+  if (state.loading) return;
+  if (clientMode()) return fetchSearch();
+  const current = state;
+  current.loading = true;
+  $("loadMore").disabled = true;
+  try {
+    // Fill the buffer to one batch; the country check can drop results, so this may take several requests.
+    const n = perPage();
+    const type = mediaType();
+    let requests = 0;
+    while (current.buffer.length < n && hasMorePages(current) && requests < maxRequests()) {
+      const data = await tmdb(`/discover/${type}`, buildParams(current.page + 1));
+      if (current !== state) return; // filters changed while this was loading
+      current.page = data.page;
+      current.totalPages = Math.min(data.total_pages, 500); // TMDB caps discover at 500 pages
+      current.total = data.total_results;
+      const movies = await verifyDetails(normalize(data.results, type));
+      if (current !== state) return;
+      current.buffer.push(...movies);
+      requests++;
+    }
+
+    const batch = current.buffer.splice(0, n);
+    render(batch);
+    current.shown += batch.length;
+
+    const more = current.buffer.length > 0 || hasMorePages(current);
+    if (!current.total) setStatus(`No ${noun()} match these filters.`);
+    else if ($("country").value) {
+      const checked = Math.min(current.page * TMDB_PAGE_SIZE, current.total);
+      setStatus(`Showing ${current.shown.toLocaleString()} verified from ${$("country").selectedOptions[0].text}` +
+        ` (checked ${checked.toLocaleString()} of ${current.total.toLocaleString()} TMDB listed)` +
+        (!current.shown && more ? " — try Load more" : ""));
+    } else if ($("audio").value) {
+      const checked = Math.min(current.page * TMDB_PAGE_SIZE, current.total);
+      const v = $("audio").value;
+      const what = v === "orig" ? "original audio" : (languageNames[v] || v.toUpperCase()) + " audio";
+      setStatus(`Showing ${current.shown.toLocaleString()} with ${what}` +
+        ` (checked ${checked.toLocaleString()} of ${current.total.toLocaleString()} TMDB listed)` +
+        (!current.shown && more ? " — try Load more" : ""));
+    } else {
+      setStatus(`Showing ${current.shown.toLocaleString()} of ${current.total.toLocaleString()} ${noun(current.total)}`);
+    }
+    $("loadMore").classList.toggle("hidden", !more);
+  } catch (e) {
+    if (current === state) handleLoadError(e);
+  } finally {
+    current.loading = false;
+    $("loadMore").disabled = false;
+  }
+}
+
+async function fetchSearch() {
+  const current = state;
+  current.loading = true;
+  $("loadMore").disabled = true;
+  try {
+    await fetchSearchPages(current);
+  } catch (e) {
+    if (current === state) handleLoadError(e);
+  } finally {
+    current.loading = false;
+    $("loadMore").disabled = false;
+  }
+}
+
+function handleLoadError(e) {
+  if (e.status === 401) {
+    setStatus("TMDB rejected the API key. Please enter a valid one.", true);
+    showKeyPanel(true);
+  } else {
+    setStatus(`Could not load ${noun()}: ` + e.message, true);
+  }
+}
+
+function updateFilterUI() {
+  const searching = clientMode();
+  const pseudo = PSEUDO_GENRES[$("genre").value];
+  const noVotes = searching || (pseudo && pseudo.noMinVotes);
+  $("minVotes").disabled = noVotes;
+  $("minVotes").title = searching
+    ? "Not available when searching by title or actor"
+    : pseudo && pseudo.noMinVotes
+      ? "Not applied for this genre — these titles rarely have 50 votes"
+      : "";
+  const fixedLang = !!(pseudo && pseudo.language);
+  $("language").disabled = fixedLang;
+  $("language").title = fixedLang ? "Anime already filters to Japanese animation" : "";
+  $("coprod").disabled = !$("country").value;
+  $("coprod").title = $("country").value ? "" : "Pick a country of origin first";
+  $("kwMatch").disabled = keywords.length < 2;
+  $("kwMatch").title = keywords.length < 2 ? "Pick two or more keywords first" : "";
+}
+
+function clearSearchPending() {
+  $("go").classList.remove("pending");
+  $("go").title = "Search with these filters";
+  $("searchPending").classList.add("hidden");
+}
+
+function browse() {
+  if (!apiKey) { showKeyPanel(true); return; }
+  clearSearchPending();
+  setFavsActive(false);
+  savePrefs();
+  updateFilterUI();
+  cancelQueuedDetails();
+  state = freshState();
+  $("results").innerHTML = "";
+  $("loadMore").classList.add("hidden");
+  setStatus("Loading…");
+  fetchPage();
+}
+
+// Filters and the title box no longer start a search on their own: the results
+// only change when Search is pressed (or Enter in a text field). Until then the
+// Search button gets a green ring so it is obvious that a search is waiting.
+function markFiltersPending() {
+  updateFilterUI();
+  const go = $("go");
+  go.classList.add("pending");
+  go.title = "Filters changed — press Search to update the results";
+  $("searchPending").classList.remove("hidden");
+}
+
+// Movies and TV have different genre lists, so both are loaded and the dropdown shows the current type's.
+async function loadGenres(savedGenre) {
+  const [movie, tv] = await Promise.all([tmdb("/genre/movie/list"), tmdb("/genre/tv/list")]);
+  for (const [type, data] of [["movie", movie], ["tv", tv]]) {
+    genreLists[type] = data.genres;
+    for (const g of data.genres) genreNames[type][g.id] = g.name;
+  }
+  fillGenres(savedGenre);
+}
+
+function fillGenres(selected) {
+  const sel = $("genre");
+  const type = mediaType();
+  const options = [];
+  for (const g of genreLists[type]) {
+    if (type === "tv" && g.id === 10765) {
+      // TV merges Sci-Fi & Fantasy; split them (keyword-based pseudo-genres).
+      options.push({ label: "Sci-Fi", value: "scifi" });
+      options.push({ label: "Fantasy", value: "fantasy" });
+    } else {
+      options.push({ label: g.name, value: String(g.id) });
+    }
+  }
+  options.push({ label: "Anime", value: "anime" });
+  options.push({ label: "Martial Arts", value: "martialarts" });
+  options.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+  sel.length = 1;
+  for (const o of options) sel.add(new Option(o.label, o.value));
+  const wanted = String(selected);
+  if ([...sel.options].some(o => o.value === wanted)) sel.value = wanted;
+  else sel.value = "";
+}
+
+// When switching type, carry the genre over where the two lists have a close match.
+const GENRE_EQUIVALENTS = {
+  tv: { 28: 10759, 12: 10759, 878: "scifi", 14: "fantasy", 10752: 10768 },  // movie → TV
+  movie: { 10759: 28, scifi: 878, fantasy: 14, 10768: 10752, 10762: 10751 }, // TV → movie
+};
+
+function updateTypeUI() {
+  $("query").placeholder = mediaType() === "tv" ? "Search TV shows…" : "Search movies…";
+}
+
+function switchType() {
+  const current = $("genre").value;
+  const type = mediaType();
+  let mapped = genreNames[type][current] ? current : GENRE_EQUIVALENTS[type][current];
+  if (!mapped && PSEUDO_GENRES[current]) mapped = current; // pseudo-genres exist for both types
+  fillGenres(mapped ? String(mapped) : "");
+  updateTypeUI();
+  markFiltersPending();
+}
+
+async function loadCountries(savedCountry) {
+  const data = await tmdb("/configuration/countries");
+  data.sort((a, b) => a.english_name.localeCompare(b.english_name));
+  const sel = $("country");
+  sel.length = 1;
+  for (const c of data) {
+    countryNames[c.iso_3166_1] = c.english_name;
+    sel.add(new Option(c.english_name, c.iso_3166_1));
+  }
+  if (savedCountry) sel.value = savedCountry;
+}
+
+async function loadLanguages(savedLanguage, savedAudio) {
+  const data = await tmdb("/configuration/languages");
+  data.sort((a, b) => a.english_name.localeCompare(b.english_name));
+  const sel = $("language");
+  sel.length = 1;
+  for (const l of data) {
+    // Show the native name too when it differs, e.g. "Japanese (日本語)".
+    languageNames[l.iso_639_1] = l.english_name;
+    const label = l.name && l.name !== l.english_name ? `${l.english_name} (${l.name})` : l.english_name;
+    sel.add(new Option(label, l.iso_639_1));
+  }
+  if (savedLanguage) sel.value = savedLanguage;
+
+  // The same list powers the Audio dropdown (after its All / Original options).
+  const audioSel = $("audio");
+  audioSel.length = 2;
+  for (const l of data) audioSel.add(new Option(l.english_name, l.iso_639_1));
+  if (savedAudio) audioSel.value = savedAudio;
+}
+
+// ---- Details panel: trailer, cast and where to watch ----
+const IMG_BASE = "https://image.tmdb.org/t/p/";
+const REGION_STORE = "watchRegion";
+
+let defaultWatchRegion = store.get(REGION_STORE) || regionFromBrowser();
+let watchRegion = defaultWatchRegion;
+let regionList = null;
+let detailsToken = 0;
+const fullCache = new Map();
+
+// ---- Audio languages shown in the details panel (TMDB metadata) ----
+function audioLanguages(d, m) {
+  if (d && d.spoken_languages && d.spoken_languages.length) {
+    return [...new Set(d.spoken_languages.map(l => l.iso_639_1).filter(Boolean))];
+  }
+  return m && m.original_language ? [m.original_language] : [];
+}
+
+// The language the audio indicators highlight. The search Audio filter wins when
+// it has a value; "All" + "Original" means no selected language, so no badge.
+function audioLang(m) {
+  const v = $("audio").value;
+  if (v === "orig") return (m && m.original_language) || "";
+  return v || "";
+}
+
+function audioLangName(code) {
+  return languageNames[code] || (code ? code.toUpperCase() : "");
+}
+
+function audioLine(d, m) {
+  const langs = audioLanguages(d, m);
+  if (!langs.length) return null;
+  const sel = audioLang(m);
+  const listed = "Audio: " + langs.map(c => c.toUpperCase()).join(", ");
+  if (!sel) {
+    return el("div", { class: "audio-line" },
+      el("span", { class: "aud-tag" }, "TMDB"),
+      el("span", { class: "aud-langs" }, listed),
+      el("span", { class: "aud-note" }, " (title metadata)"));
+  }
+  const has = langs.includes(sel);
+  const selName = audioLangName(sel);
+  return el("div", { class: "audio-line" },
+    el("span", { class: "aud-tag" }, "TMDB"),
+    el("span", { class: has ? "aud-ok" : "aud-no" }, has ? `${selName} audio listed` : `No ${selName} audio listed`),
+    el("span", { class: "aud-langs" }, " — " + listed),
+    el("span", { class: "aud-note" }, " (title metadata, not a streaming check)"));
+}
+
+function regionFromBrowser() {
+  for (const lang of navigator.languages || [navigator.language || ""]) {
+    const match = /-([a-z]{2})$/i.exec(lang);
+    if (match) return match[1].toUpperCase();
+  }
+  return "US";
+}
+
+// Small DOM builder; text always goes in as text, never as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k in node) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false && c !== "") node.append(c);
+  return node;
+}
+
+function fullDetails(m) {
+  const key = `${m.media}:${m.id}`;
+  if (!fullCache.has(key)) {
+    const credits = m.media === "tv" ? "aggregate_credits" : "credits";
+    const langs = [...new Set(["en", m.original_language, "null"].filter(Boolean))].join(",");
+    const p = tmdb(`/${m.media}/${m.id}`, {
+      append_to_response: `${credits},videos,watch/providers`,
+      include_video_language: langs, // otherwise TMDB only returns English-language videos
+    }).catch(e => { fullCache.delete(key); throw e; });
+    fullCache.set(key, p);
+  }
+  return fullCache.get(key);
+}
+
+async function loadRegions() {
+  if (!regionList) {
+    const data = await tmdb("/watch/providers/regions");
+    regionList = data.results.sort((a, b) => a.english_name.localeCompare(b.english_name));
+  }
+  return regionList;
+}
+
+function hoursMinutes(min) {
+  if (!min) return "";
+  const h = Math.floor(min / 60), mm = min % 60;
+  return h ? `${h}h ${mm}m` : `${mm}m`;
+}
+
+function yearsText(m, d) {
+  const start = (m.release_date || "").slice(0, 4);
+  if (m.media !== "tv" || !d) return start;
+  const end = (d.last_air_date || "").slice(0, 4);
+  if (d.in_production) return `${start}–`;
+  return end && end !== start ? `${start}–${end}` : start;
+}
+
+// Best YouTube video: official trailer > trailer > official teaser > teaser > anything else,
+// preferring English within each tier.
+function pickTrailer(d) {
+  const tier = v => ({ Trailer: 0, Teaser: 1 }[v.type] ?? 2) * 2 + (v.official ? 0 : 1);
+  const lang = v => (v.iso_639_1 === "en" ? 0 : 1);
+  return ((d.videos && d.videos.results) || [])
+    .filter(v => v.site === "YouTube")
+    .sort((a, b) => tier(a) - tier(b) || lang(a) - lang(b))[0];
+}
+
+function castOf(m, d) {
+  if (m.media === "tv") {
+    return ((d.aggregate_credits && d.aggregate_credits.cast) || []).map(c => ({
+      id: c.id, name: c.name, profile: c.profile_path,
+      role: ((c.roles || [])[0] || {}).character || "",
+      extra: c.total_episode_count ? `${c.total_episode_count} ep.` : "",
+    }));
+  }
+  return ((d.credits && d.credits.cast) || []).map(c => ({
+    id: c.id, name: c.name, profile: c.profile_path, role: c.character || "", extra: "",
+  }));
+}
+
+function crewJobsOf(m, d, personId) {
+  const jobs = m.media === "tv"
+    ? ((d.aggregate_credits && d.aggregate_credits.crew) || [])
+        .filter(c => c.id === personId).flatMap(c => (c.jobs || []).map(j => j.job))
+    : ((d.credits && d.credits.crew) || []).filter(c => c.id === personId).map(c => c.job);
+  return [...new Set(jobs.filter(Boolean))];
+}
+
+// "Ryan Reynolds plays Jonas" — shown when the title was opened from an actor's page or actor list,
+// because small parts can sit far down the cast list.
+function viaLine(m, d, via) {
+  if (!via) return null;
+  const cast = d ? castOf(m, d).find(c => c.id === via.id) : null;
+  const jobs = d ? crewJobsOf(m, d, via.id) : [];
+  let text = null;
+  if (cast) {
+    text = cast.role ? [" plays ", el("b", {}, cast.role)] : [` appears in this ${m.media === "tv" ? "show" : "movie"}`];
+    if (cast.extra) text.push(` (${cast.extra})`);
+  }
+  if (jobs.length) text = [...(text || []), text ? " · also " : " — ", el("b", {}, jobs.join(", "))];
+  if (!text) text = m.role ? [" — ", el("b", {}, m.role)] : [" is listed in this title's credits"];
+  return el("div", { class: "via" }, personLink(via), text);
+}
+
+function renderTrailer(d) {
+  if (!d) return null; // no details loaded yet (the panel renders once without them)
+  const v = pickTrailer(d);
+  if (!v) return null;
+  return el("div", { class: "trailer-link" },
+    el("a", {
+      href: `https://www.youtube.com/watch?v=${v.key}`,
+      target: "_blank", rel: "noopener",
+      title: `Watch ${v.name} on YouTube`,
+    }, "Watch trailer on YouTube"));
+}
+
+const CAST_PREVIEW = 16;
+
+// Shows the first 16 in a scrolling row, with a button to expand to the full cast as a grid.
+// The actor you came from (if any) is moved to the front and highlighted.
+function renderCast(m, d, via) {
+  let cast = castOf(m, d);
+  if (!cast.length) return null;
+  const viaIndex = via ? cast.findIndex(c => c.id === via.id) : -1;
+  if (viaIndex > 0) cast = [cast[viaIndex], ...cast.slice(0, viaIndex), ...cast.slice(viaIndex + 1)];
+
+  const personCard = c => el("a", {
+    class: "person" + (via && c.id === via.id ? " highlight" : ""),
+    href: `https://www.themoviedb.org/person/${c.id}`, target: "_blank", rel: "noopener",
+    title: `See ${c.name}'s movies, shows and biography`,
+    onclick: onPlainClick(() => openPerson(c)),
+  },
+    c.profile
+      ? el("img", { src: IMG_BASE + "w185" + c.profile, alt: c.name, loading: "lazy" })
+      : el("div", { class: "noface" }, "👤"),
+    el("div", { class: "pname" }, c.name),
+    el("div", { class: "role" }, [c.role, c.extra].filter(Boolean).join(" · ")));
+
+  const row = el("div", { class: "cast" });
+  let expanded = false;
+  const toggle = cast.length > CAST_PREVIEW ? el("button", {
+    type: "button", class: "linkbtn",
+    onclick: () => { expanded = !expanded; draw(); },
+  }) : null;
+  function draw() {
+    row.classList.toggle("all", expanded);
+    row.replaceChildren(...(expanded ? cast : cast.slice(0, CAST_PREVIEW)).map(personCard));
+    if (toggle) toggle.textContent = expanded ? "Show fewer" : `Show full cast (${cast.length})`;
+  }
+  draw();
+  return el("div", { class: "dsection" }, el("h3", {}, "Cast", toggle), row);
+}
+
+// ---- TV episodes: season selector + episode list ----
+const seasonEpisodesCache = new Map();
+
+function loadSeasonEpisodes(m, season) {
+  const key = `${m.id}:${season}`;
+  if (seasonEpisodesCache.has(key)) return seasonEpisodesCache.get(key);
+  const p = tmdb(`/tv/${m.id}/season/${season}`).catch(e => { seasonEpisodesCache.delete(key); throw e; });
+  seasonEpisodesCache.set(key, p);
+  return p;
+}
+
+function episodeRow(m, ep, entry = null, counts = null) {
+  const row = el("div", { class: "episode" });
+  row.append(ep.still_path
+    ? el("img", { class: "ep-thumb", src: IMG_BASE + "w300" + ep.still_path, alt: "", loading: "lazy" })
+    : el("span", { class: "ep-thumb ph" }, el("b", {}, ep.episode_number)));
+
+  const p = entry ? episodePercent(entry, ep.season_number, ep.episode_number) : 0;
+  const watched = p >= 100;
+  const barFill = el("span");
+  barFill.style.width = p + "%";
+  const bar = el("div", {
+    class: "ep-bar" + (watched ? " done" : ""), role: "progressbar",
+    "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(p),
+    "aria-label": `S${ep.season_number} E${ep.episode_number}: ${watched ? "watched" : p + "% watched"}`,
+  }, barFill);
+  const toggle = el("span", {
+    class: "ep-toggle" + (watched ? " on" : ""),
+    role: "button", tabindex: "0",
+    title: watched ? "Mark this episode as unwatched" : "Mark this episode as watched",
+    "aria-label": watched ? "Mark this episode as unwatched" : "Mark this episode as watched",
+    onclick: e => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleEpisodeWatched(m, ep, watched, counts);
+    },
+    onkeydown: e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleEpisodeWatched(m, ep, watched, counts);
+    },
+  }, watched ? "✓ Watched" : "Mark watched");
+
+  row.append(el("span", { class: "ep-copy" },
+    el("strong", {}, ep.name || `Episode ${ep.episode_number}`),
+    el("small", {}, [ep.air_date ? (ep.air_date || "").slice(0, 4) : "", ep.runtime ? `${ep.runtime} min` : ""].filter(Boolean).join(" · ")),
+    el("div", { class: "ep-prog" }, bar, el("span", { class: "ep-pct" }, watched ? "100%" : p > 0 ? `${p}%` : "0%"), toggle),
+    ep.overview ? el("em", {}, ep.overview) : null));
+  return row;
+}
+
+function renderEpisodes(m, d) {
+  const seasons = (d.seasons || []).filter(s => s.season_number > 0)
+    .sort((a, b) => a.season_number - b.season_number);
+  if (!seasons.length) return null;
+
+  const counts = seasonCountsFrom(d);
+
+  const list = el("div", { class: "episodes" });
+  const status = el("div", { class: "dstatus" }, "Loading episodes…");
+  const watchSummary = el("div", { class: "ep-summary" });
+  const sel = el("select", { "aria-label": "Season" },
+    seasons.map(s => new Option(`Season ${s.season_number}`, s.season_number)));
+  let currentEps = [];
+  let currentSeason = seasons[0].season_number;
+
+  const seasonWatchBtn = el("button", {
+    type: "button", class: "ghost",
+    title: "Mark every episode of this season as watched",
+    onclick: () => {
+      const entry = findWatch(m);
+      const allWatched = currentEps.length > 0 && currentEps.every(ep =>
+        episodePercent(entry, ep.season_number, ep.episode_number) >= 100);
+      markSeason(m, currentEps, !allWatched, counts);
+    },
+  }, "✓ Season");
+
+  function updateBulk() {
+    const entry = findWatch(m);
+    const allWatched = currentEps.length > 0 && currentEps.every(ep =>
+      episodePercent(entry, ep.season_number, ep.episode_number) >= 100);
+    seasonWatchBtn.textContent = allWatched ? "↺ Season unwatched" : "✓ Season watched";
+    seasonWatchBtn.title = allWatched
+      ? "Mark every episode of this season as unwatched"
+      : "Mark every episode of this season as watched";
+    let total = 0, done = 0;
+    for (const [s, n] of Object.entries(counts)) {
+      for (let e = 1; e <= n; e++) {
+        total++;
+        if (episodePercent(entry, Number(s), e) >= 100) done++;
+      }
+    }
+    watchSummary.textContent = total ? `Watched ${done} of ${total} episode${total === 1 ? "" : "s"}` : "";
+  }
+
+  function drawRows() {
+    const entry = findWatch(m);
+    list.replaceChildren(...currentEps.map(ep => episodeRow(m, ep, entry, counts)));
+    updateBulk();
+  }
+
+  function drawSeason(season) {
+    currentSeason = season;
+    sel.value = String(season);
+    list.replaceChildren();
+    status.textContent = "Loading episodes…";
+    loadSeasonEpisodes(m, season).then(data => {
+      if (sel.value !== String(season)) return; // a newer season was chosen meanwhile
+      currentEps = (data.episodes || []).filter(e => e.episode_number)
+        .sort((a, b) => a.episode_number - b.episode_number);
+      status.textContent = currentEps.length ? "" : "No episodes listed for this season.";
+      drawRows();
+    }).catch(() => {
+      if (sel.value === String(season)) status.textContent = "Could not load episodes.";
+    });
+  }
+
+  sel.addEventListener("change", () => drawSeason(parseInt(sel.value, 10) || seasons[0].season_number));
+  onWatchChange(() => drawRows()); // bars/toggles refresh when anything is marked
+  drawSeason(currentSeason);
+
+  return el("div", { class: "dsection episodes-section" },
+    el("h3", {}, "Episodes", sel, seasonWatchBtn),
+    watchSummary,
+    status,
+    list);
+}
+
+// Provider search URLs. TMDB supplies the provider name but not provider-owned
+// title IDs, so the app opens the service's search page for the exact title.
+// Netflix also gets its known app scheme; Android passes packages to the native
+// bridge so an installed app can handle the link before the browser fallback.
+const PROVIDER_LINKS = [
+  {
+    match: /^netflix$/,
+    web: q => `https://www.netflix.com/search?q=${q}`,
+    app: q => `nflx://www.netflix.com/search?q=${q}`,
+    packages: ["com.netflix.mediaclient", "com.netflix.ninja"],
+  },
+  {
+    match: /^(amazon prime video( with ads)?|prime video)$/,
+    web: q => `https://www.amazon.com/s?k=${q}&i=instant-video`,
+    packages: ["com.amazon.avod.thirdpartyclient", "com.amazon.amazonvideo.livingroom"],
+  },
+  { match: /^disney( plus|\+)$/, web: q => `https://www.disneyplus.com/search?q=${q}`, packages: ["com.disney.disneyplus"] },
+  { match: /^hulu$/, web: q => `https://www.hulu.com/search?q=${q}`, packages: ["com.hulu.plus"] },
+  { match: /^(hbo )?max$/, web: q => `https://play.max.com/search?q=${q}`, packages: ["com.wbd.stream"] },
+  { match: /^apple tv( plus|\+)?$/, web: q => `https://tv.apple.com/search?term=${q}` },
+  { match: /^paramount( plus|\+)?$/, web: q => `https://www.paramountplus.com/search/?q=${q}`, packages: ["com.cbs.app"] },
+  { match: /^peacock$/, web: q => `https://www.peacocktv.com/search?q=${q}`, packages: ["com.peacocktv.peacockandroid"] },
+  { match: /^crave$/, web: q => `https://www.crave.ca/search?q=${q}` },
+  { match: /^stan$/, web: q => `https://www.stan.com.au/search?q=${q}` },
+  { match: /^bbc iplayer$/, web: q => `https://www.bbc.co.uk/iplayer/search?q=${q}`, packages: ["bbc.iplayer.android"] },
+  { match: /^(itvx|itv hub)$/, web: q => `https://www.itv.com/search?query=${q}` },
+  { match: /^(channel 4|all 4)$/, web: q => `https://www.channel4.com/search?q=${q}` },
+  { match: /^zee5$/, web: q => `https://www.zee5.com/search?q=${q}`, packages: ["com.graymatrix.did"] },
+  { match: /^(disney\+ hotstar|hotstar|jio ?hotstar)$/, web: q => `https://www.hotstar.com/search?q=${q}`, packages: ["in.startv.hotstar"] },
+  { match: /^sonyliv$/, web: q => `https://www.sonyliv.com/search?q=${q}`, packages: ["com.sonyliv"] },
+  { match: /^jiocinema$/, web: q => `https://www.jiocinema.com/search?q=${q}`, packages: ["com.jio.media.ondemand"] },
+  { match: /^globoplay$/, web: q => `https://globoplay.globo.com/busca/?q=${q}`, packages: ["com.globo.globoplay"] },
+  { match: /^shahid$/, web: q => `https://shahid.mbc.net/en/search?q=${q}`, packages: ["net.mbc.shahid"] },
+  { match: /^wetv$/, web: q => `https://wetv.vip/search?q=${q}`, packages: ["com.tencent.qqliveinternational"] },
+  { match: /^iqiyi$/, web: q => `https://www.iq.com/search?query=${q}`, packages: ["com.iqiyi.i18n"] },
+  { match: /^binge$/, web: q => `https://binge.com.au/search?q=${q}` },
+  { match: /^neon$/, web: q => `https://www.neontv.co.nz/search?q=${q}` },
+  { match: /^(now|now tv)$/, web: q => `https://www.nowtv.com/search?q=${q}` },
+  { match: /^sky go$/, web: q => `https://www.skygo.co.uk/search?q=${q}` },
+  { match: /^(canal\+|mycanal)$/, web: q => `https://www.canalplus.com/recherche?q=${q}` },
+  { match: /^arte$/, web: q => `https://www.arte.tv/en/search/?q=${q}` },
+  { match: /^joyn$/, web: q => `https://www.joyn.de/suche?q=${q}` },
+  { match: /^rtl\+$/, web: q => `https://plus.rtl.de/suche?q=${q}` },
+  { match: /^raiplay$/, web: q => `https://www.raiplay.it/ricerca?q=${q}` },
+  { match: /^filmin$/, web: q => `https://www.filmin.es/buscar?q=${q}` },
+  { match: /^movistar( plus|\+)?$/, web: q => `https://www.movistarplus.es/buscar?q=${q}` },
+  { match: /^claro video$/, web: q => `https://www.clarovideo.com/buscar?q=${q}` },
+  { match: /^vix(\+)?$/, web: q => `https://vix.com/es-us/buscar?q=${q}` },
+];
+
+function providerLaunch(provider, title) {
+  const name = (provider.provider_name || "").trim().toLowerCase();
+  const hit = PROVIDER_LINKS.find(entry => entry.match.test(name));
+  if (!hit) return null;
+  const q = encodeURIComponent(title || "");
+  return { web: hit.web(q), app: hit.app ? hit.app(q) : "", packages: hit.packages || [] };
+}
+
+function openProviderLink(target) {
+  if (window.AndroidApp && typeof window.AndroidApp.openProvider === "function") {
+    window.AndroidApp.openProvider(target.web, target.packages.join("|"), target.app);
+    return;
+  }
+
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (mobile && target.app) {
+    let appOpened = false;
+    const fallback = setTimeout(() => {
+      if (!appOpened) window.location.href = target.web;
+    }, 1300);
+    const cancelFallback = () => {
+      appOpened = true;
+      clearTimeout(fallback);
+    };
+    document.addEventListener("visibilitychange", cancelFallback, { once: true });
+    window.addEventListener("blur", cancelFallback, { once: true });
+    const frame = document.createElement("iframe");
+    frame.style.display = "none";
+    frame.src = target.app;
+    document.body.append(frame);
+    setTimeout(() => frame.remove(), 1600);
+    return;
+  }
+
+  window.open(target.web, "_blank", "noopener");
+}
+
+// Availability for every country arrives in one response, so changing region just re-renders.
+function renderWatch(section, m, d) {
+  const title = m.title || m.name || "";
+  const all = (d["watch/providers"] && d["watch/providers"].results) || {};
+  const r = all[watchRegion];
+  const regionSelect = el("select", {
+    "aria-label": "Country for streaming availability",
+    onchange: e => {
+      watchRegion = e.target.value;
+      renderWatch(section, m, d);
+    },
+  });
+  const fillRegions = list => {
+    regionSelect.length = 0;
+    for (const reg of list) regionSelect.add(new Option(reg.english_name, reg.iso_3166_1));
+    if (!list.some(reg => reg.iso_3166_1 === watchRegion)) {
+      regionSelect.add(new Option(countryNames[watchRegion] || watchRegion, watchRegion), 0);
+    }
+    regionSelect.value = watchRegion;
+  };
+  fillRegions(regionList || [{ iso_3166_1: watchRegion, english_name: countryNames[watchRegion] || watchRegion }]);
+  if (!regionList) loadRegions().then(fillRegions).catch(() => {});
+
+  const providerLogo = (label, p, link = "", where = "") => {
+    const offer = `${label}${where ? ` in ${where}` : ""}`;
+    const launch = providerLaunch(p, title);
+    const href = launch ? launch.web : (link || (r && r.link) || "https://www.justwatch.com/");
+    const description = `Open ${p.provider_name} (${offer})${title ? ` for ${title}` : ""}`;
+    return el("a", {
+      href, target: "_blank", rel: "noopener",
+      title: launch ? description : `${p.provider_name} (${offer})`,
+      "aria-label": launch ? description : null,
+      onclick: launch ? e => {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        openProviderLink(launch);
+      } : null,
+    }, p.logo_path
+      ? el("img", { src: IMG_BASE + "w92" + p.logo_path, alt: p.provider_name, loading: "lazy" })
+      : el("span", { class: "provider-name" }, p.provider_name));
+  };
+
+  // Offer types JustWatch records per country, in the order they are shown.
+  const OFFER_GROUPS = [["flatrate", "Stream"], ["free", "Free"], ["ads", "Free with ads"], ["rent", "Rent"], ["buy", "Buy"]];
+
+  const streamRow = r && r.flatrate && r.flatrate.length
+    ? el("div", { class: "watch-row" },
+        el("div", { class: "label" }, "Stream"),
+        el("div", { class: "logos" }, r.flatrate.map(p => providerLogo("Stream", p))))
+    : null;
+
+  const otherGroups = OFFER_GROUPS.slice(1);
+  const otherRows = r ? otherGroups.filter(([k]) => r[k] && r[k].length).map(([k, label]) =>
+    el("div", { class: "watch-row" },
+      el("div", { class: "label" }, label),
+      el("div", { class: "logos" }, r[k].map(p => providerLogo(label, p))))) : [];
+
+  // The same TMDB/JustWatch response contains offers for every country, not just
+  // the selected one. JustWatch counts a title as available in a country when it
+  // has any offer there — streaming, free, with ads, rent or buy — so list every
+  // country in the response, not only the ones with a subscription service.
+  const offersIn = region => OFFER_GROUPS
+    .map(([key, label]) => ({ label, providers: (region && region[key]) || [] }))
+    .filter(group => group.providers.length);
+  const otherRegions = [];
+  for (const code of Object.keys(all)) {
+    if (code === watchRegion) continue; // already shown as the selected country
+    const region = all[code];
+    const offers = offersIn(region);
+    if (!offers.length) continue; // no JustWatch offer for this country
+    // One logo per service: the same provider can be listed for rent and buy.
+    const seen = new Map();
+    for (const { label, providers } of offers) {
+      for (const p of providers) {
+        const key = p.provider_id != null ? p.provider_id : p.provider_name;
+        if (!seen.has(key)) seen.set(key, { provider: p, label });
+      }
+    }
+    otherRegions.push({
+      code, region, providers: [...seen.values()],
+      streaming: offers.some(({ label }) => label !== "Rent" && label !== "Buy"),
+    });
+  }
+  otherRegions.sort((a, b) => (countryNames[a.code] || a.code).localeCompare(countryNames[b.code] || b.code));
+
+  const otherCountries = otherRegions.length ? el("details", { class: "other-countries" },
+    el("summary", {}, `Also available in ${otherRegions.length} other countr${otherRegions.length === 1 ? "y" : "ies"}`),
+    el("div", { class: "country-list" }, ...otherRegions.map(({ code, region, providers, streaming }) => {
+      const name = countryNames[code] || code;
+      return el("div", { class: "country-row" },
+        el("div", { class: "country-name" }, name),
+        el("div", { class: "logos" }, providers.map(({ provider, label }) => providerLogo(label, provider, region.link, name))),
+        streaming ? null : el("div", { class: "country-offer" }, "Rent/buy only"));
+    }))) : null;
+
+  const hasJustWatch = r && ["flatrate", "free", "ads", "rent", "buy"].some(k => r[k] && r[k].length);
+  const regionName = countryNames[watchRegion] || watchRegion;
+  const elsewhere = otherRegions.length;
+  section.replaceChildren(
+    el("h3", {}, "Where to watch in", regionSelect),
+    streamRow,
+    ...otherRows,
+    otherCountries,
+    ...(hasJustWatch ? [] : [el("p", { class: "note" },
+      `Not listed on JustWatch for ${regionName}` +
+      (elsewhere ? ` — it has listings in ${elsewhere} other countr${elsewhere === 1 ? "y" : "ies"}.` : "."))]),
+    el("div", { class: "watch-foot" },
+      r ? [el("a", { href: r.link, target: "_blank", rel: "noopener" }, "See all options and links"), " · "] : null,
+      "Availability data from ",
+      el("a", { href: "https://www.justwatch.com/", target: "_blank", rel: "noopener" }, "JustWatch"),
+      " · Select a service to open it."));
+}
+
+// via: the actor this title was opened from ({ id, name }), or null.
+function renderDetails(m, d, via = null) {
+  clearWatchListeners(); // remove listeners belonging to the previous render of this panel
+  const title = m.title || m.name || "";
+  const backdrop = (d && d.backdrop_path) || m.backdrop_path;
+  const poster = (d && d.poster_path) || m.poster_path;
+  const hero = el("div", { class: "hero" + (m.media === "tv" ? " show-hero" : "") },
+    el("div", { class: "hero-text" },
+      el("h2", { id: "dTitle" }, title),
+      d && d.tagline ? el("div", { class: "tagline" }, d.tagline) : null));
+  if (backdrop) hero.style.backgroundImage = `url("${IMG_BASE}w1280${backdrop}")`;
+
+  const votes = (d ? d.vote_count : m.vote_count) || 0;
+  const avg = (d ? d.vote_average : m.vote_average) || 0;
+  const meta = [yearsText(m, d)];
+  if (d) {
+    if (m.media === "tv") {
+      if (d.number_of_seasons) meta.push(`${d.number_of_seasons} season${d.number_of_seasons === 1 ? "" : "s"}`);
+      if (d.number_of_episodes) meta.push(`${d.number_of_episodes} episodes`);
+      if (d.status) meta.push(d.status);
+    } else if (d.runtime) {
+      meta.push(hoursMinutes(d.runtime));
+    }
+    const countries = originCountries(d).map(c => countryNames[c] || c);
+    if (countries.length) meta.push(countries.join(", "));
+  }
+  const lang = languageNames[m.original_language];
+  if (lang) meta.push(lang);
+
+  const genresShown = d ? (d.genres || []).map(g => g.name)
+    : (m.genre_ids || []).map(id => genreNames[m.media][id]).filter(Boolean);
+
+  let credit = null;
+  const people = list => list.flatMap((p, i) => [i ? ", " : null, personLink(p)]);
+  if (d && m.media === "tv" && d.created_by && d.created_by.length) {
+    credit = el("div", { class: "credit" }, el("span", {}, "Created by "), people(d.created_by));
+  } else if (d && d.credits) {
+    const directors = (d.credits.crew || []).filter(c => c.job === "Director");
+    if (directors.length) credit = el("div", { class: "credit" }, el("span", {}, "Directed by "), people(directors));
+  }
+
+  const info = el("div", {},
+    el("div", { class: "dmeta" },
+      avg && votes ? [el("b", {}, `★ ${avg.toFixed(1)}`), ` (${votes.toLocaleString()} votes) · `] : null,
+      meta.filter(Boolean).join(" · ")),
+    genresShown.length ? el("div", { class: "pills" }, genresShown.map(g => el("span", { class: "pill" }, g))) : null,
+    audioLine(d, m),
+    viaLine(m, d, via),
+    el("p", { class: "overview" }, (d && d.overview) || m.overview || "No overview available."),
+    credit,
+    el("div", { class: "actions" },
+      favButton(m),
+      m.media === "movie" ? movieWatchedButton(m) : (d ? seriesWatchButton(m, d) : null),
+      el("a", { class: "ghost", href: tmdbTitleUrl(m), target: "_blank", rel: "noopener" }, "TMDB page")),
+    m.media === "tv" ? seriesWatchLine(m) : null,
+    renderTrailer(d)); // trailer is a plain link under the actions
+
+  const body = el("div", { class: "dbody" },
+    poster ? el("img", { class: "dposter", src: IMG_BASE + "w342" + poster, alt: title }) : el("div"),
+    info);
+
+  const parts = [hero, body];
+  if (!d) {
+    parts.push(el("div", { class: "dstatus", id: "dStatus" }, "Loading trailer, cast and where to watch…"));
+  } else {
+    const watch = el("div", { class: "dsection" });
+    renderWatch(watch, m, d);
+    parts.push(watch); // "Where to watch in" sits right under the trailer in the info block
+    // TV shows get an episodes section with a season selector and watched toggles.
+    if (m.media === "tv") {
+      const episodes = renderEpisodes(m, d);
+      if (episodes) parts.push(episodes);
+    }
+    parts.push(renderCast(m, d, via));
+  }
+  $("dContent").replaceChildren(...parts.filter(Boolean));
+}
+
+// ---- Panel navigation: title → actor → title …, with Back ----
+// Views shown in the panel, newest last: { kind: "title", m, via } or { kind: "person", id, name }.
+// via is the actor a title was opened from, so their part can be pointed out.
+let navStack = [];
+
+// Plain left click runs fn; ctrl/cmd/shift/middle-click keep the link's normal new-tab behaviour.
+function onPlainClick(fn) {
+  return e => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    fn();
+  };
+}
+
+function personLink(p) {
+  return el("a", {
+    class: "plink", href: `https://www.themoviedb.org/person/${p.id}`, target: "_blank", rel: "noopener",
+    onclick: onPlainClick(() => openPerson(p)),
+  }, p.name);
+}
+
+// From the main list; in actor mode the cards are that actor's credits.
+function openDetails(m) {
+  const via = person && m.role ? { id: person.id, name: person.name } : null;
+  openView({ kind: "title", m, via }, { fresh: true });
+}
+function openTitle(m, via = null) { openView({ kind: "title", m, via }); }
+function openPerson(p) { openView({ kind: "person", id: p.id, name: p.name }); }
+
+function openView(view, { fresh = false } = {}) {
+  const dlg = $("details");
+  if (fresh || !dlg.open) navStack = [];
+  else if (navStack.length) navStack[navStack.length - 1].scroll = dlg.scrollTop; // restored on Back
+  navStack.push(view);
+  if (!dlg.open) {
+    dlg.showModal();
+    document.body.style.overflow = "hidden";
+    // On TV, make the remote's Back button close the panel instead of exiting.
+    if (TV_MODE && !history.state?.panel) history.pushState({ panel: true }, "");
+  }
+  showView(view, 0);
+}
+
+function goBack() {
+  if (navStack.length < 2) return;
+  navStack.pop();
+  const view = navStack[navStack.length - 1];
+  showView(view, view.scroll || 0);
+}
+
+function showView(view, scroll) {
+  const prev = navStack[navStack.length - 2];
+  $("dBack").classList.toggle("hidden", !prev);
+  if (prev) {
+    const label = prev.kind === "person" ? prev.name : (prev.m.title || prev.m.name || "Back");
+    $("dBack").textContent = "‹ " + label;
+    $("dBack").title = "Back to " + label;
+  }
+  if (view.kind === "title") showTitle(view.m, scroll, view.via);
+  else showPerson(view, scroll);
+}
+
+async function showTitle(m, scroll, via) {
+  const token = ++detailsToken;
+  const dlg = $("details");
+  watchRegion = defaultWatchRegion;
+  renderDetails(m, null, via);
+  dlg.scrollTop = 0;
+  try {
+    const d = await fullDetails(m);
+    if (token !== detailsToken || !dlg.open) return; // closed, or moved to another view meanwhile
+    renderDetails(m, d, via);
+    dlg.scrollTop = scroll;
+  } catch (e) {
+    if (token !== detailsToken) return;
+    const status = $("dStatus");
+    if (status) status.textContent = "Could not load details: " + e.message;
+  }
+}
+
+async function showPerson(view, scroll) {
+  const token = ++detailsToken;
+  const dlg = $("details");
+  $("dContent").replaceChildren(el("div", { class: "pview" },
+    el("div", { class: "dstatus", id: "dStatus" }, `Loading ${view.name}…`)));
+  dlg.scrollTop = 0;
+  try {
+    const d = await personDetails(view.id);
+    if (token !== detailsToken || !dlg.open) return;
+    renderPerson(view, d);
+    dlg.scrollTop = scroll;
+  } catch (e) {
+    if (token !== detailsToken) return;
+    const status = $("dStatus");
+    if (status) status.textContent = "Could not load this person: " + e.message;
+  }
+}
+
+function formatDate(iso) {
+  if (!iso) return "";
+  return new Date(iso + "T00:00:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+}
+
+function ageBetween(fromIso, toIso) {
+  const from = new Date(fromIso + "T00:00:00"), to = toIso ? new Date(toIso + "T00:00:00") : new Date();
+  let age = to.getFullYear() - from.getFullYear();
+  if (to.getMonth() < from.getMonth() || (to.getMonth() === from.getMonth() && to.getDate() < from.getDate())) age--;
+  return age;
+}
+
+function filmCard(m, via) {
+  const year = (m.release_date || "").slice(0, 4);
+  const upcoming = m.release_date && m.release_date > TODAY;
+  const rating = m.vote_average && m.vote_count ? `★ ${m.vote_average.toFixed(1)}` : "";
+  return el("a", {
+    class: "fcard", href: tmdbTitleUrl(m), target: "_blank", rel: "noopener", title: m.title,
+    onclick: onPlainClick(() => openTitle(m, via)),
+  },
+    m.poster_path
+      ? el("img", { src: IMG_BASE + "w185" + m.poster_path, alt: m.title, loading: "lazy" })
+      : el("div", { class: "noposter" }, m.title),
+    el("div", { class: "ft" }, m.title),
+    el("div", { class: "fs" }, [upcoming ? `Upcoming ${year}` : year || "—", rating].filter(Boolean).join(" · ")),
+    m.role ? el("div", { class: "fr" }, m.role) : null);
+}
+
+// Actor page: filmography (Movies / TV tabs) on the left, photo and biography on the right.
+function renderPerson(view, d) {
+  clearWatchListeners();
+  const lists = { movie: personCredits(d, "movie"), tv: personCredits(d, "tv") };
+  if (!view.tab) {
+    // Start on the type the main page is showing, unless they have nothing of that type.
+    const other = mediaType() === "tv" ? "movie" : "tv";
+    view.tab = !lists[mediaType()].length && lists[other].length ? other : mediaType();
+  }
+  if (!view.sort) view.sort = "primary_release_date.desc";
+
+  const tabs = el("div", { class: "tabs", role: "tablist" });
+  const grid = el("div", { class: "fgrid" });
+  const visible = type => lists[type].filter(m => !(hideSelfAppearances() && m.selfAppearance));
+
+  function draw() {
+    tabs.replaceChildren(...[["movie", "Movies"], ["tv", "TV shows"]].map(([type, label]) => el("button", {
+      type: "button", role: "tab", class: view.tab === type ? "on" : "", "aria-selected": String(view.tab === type),
+      onclick: () => { view.tab = type; draw(); },
+    }, `${label} (${visible(type).length})`)));
+    const items = sortFound(visible(view.tab), view.sort);
+    grid.replaceChildren(...(items.length ? items.map(m => filmCard(m, { id: d.id, name: d.name }))
+      : [el("p", { class: "note" }, `No ${view.tab === "tv" ? "TV shows" : "movies"} listed.`)]));
+  }
+
+  const sortSelect = el("select", { "aria-label": "Sort filmography", onchange: e => { view.sort = e.target.value; draw(); } },
+    [["primary_release_date.desc", "Newest first"], ["primary_release_date.asc", "Oldest first"],
+     ["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"]]
+      .map(([value, label]) => new Option(label, value)));
+  sortSelect.value = view.sort;
+
+  const hideSelf = el("input", {
+    type: "checkbox", checked: hideSelfAppearances(),
+    onchange: e => { store.set(HIDE_SELF_STORE, e.target.checked ? "1" : "0"); draw(); },
+  });
+
+  const main = el("div", { class: "pmain" },
+    el("h2", {}, "Filmography"),
+    el("div", { class: "ptoolbar" }, tabs, sortSelect,
+      el("label", { class: "inline", title: "Talk shows, news and appearances as themselves" },
+        hideSelf, "Hide talk shows & “Self” roles")),
+    grid);
+
+  // Sidebar facts
+  const facts = [];
+  if (d.known_for_department) facts.push(el("div", {}, "Known for ", el("b", {}, d.known_for_department)));
+  if (d.birthday) {
+    facts.push(el("div", {}, "Born ", el("b", {}, formatDate(d.birthday)),
+      d.deathday ? "" : ` (age ${ageBetween(d.birthday)})`,
+      d.place_of_birth ? ` in ${d.place_of_birth}` : ""));
+  }
+  if (d.deathday) {
+    facts.push(el("div", {}, "Died ", el("b", {}, formatDate(d.deathday)),
+      d.birthday ? ` (aged ${ageBetween(d.birthday, d.deathday)})` : ""));
+  }
+
+  const bioText = (d.biography || "").trim();
+  const bio = el("div", { class: "bio" },
+    bioText ? bioText.split(/\n+/).map(p => el("p", {}, p.trim())) : el("p", { class: "note" }, "No biography on TMDB yet."));
+  let bioToggle = null;
+  if (bioText.length > 700) {
+    bio.classList.add("collapsed");
+    bioToggle = el("button", {
+      type: "button", class: "linkbtn",
+      onclick: e => { e.target.textContent = bio.classList.toggle("collapsed") ? "Read more" : "Show less"; },
+    }, "Read more");
+  }
+
+  const imdb = d.external_ids && d.external_ids.imdb_id;
+  const side = el("aside", { class: "pside" },
+    d.profile_path ? el("img", { class: "pphoto", src: IMG_BASE + "h632" + d.profile_path, alt: d.name }) : null,
+    el("h2", { id: "dTitle" }, d.name),
+    el("div", { class: "facts" }, facts),
+    el("div", { class: "plinks" },
+      el("button", {
+        type: "button", class: "primary", title: "Show this list on the main page, where all filters apply",
+        onclick: () => listPersonOnMainPage(d, view.tab),
+      }, "Show in main list"),
+      el("a", { href: `https://www.themoviedb.org/person/${d.id}`, target: "_blank", rel: "noopener" }, "TMDB"),
+      imdb ? el("a", { href: `https://www.imdb.com/name/${imdb}/`, target: "_blank", rel: "noopener" }, "IMDb") : null),
+    el("h3", {}, "Biography"),
+    bio,
+    bioToggle);
+
+  draw();
+  $("dContent").replaceChildren(el("div", { class: "pview" }, main, side));
+}
+
+function listPersonOnMainPage(d, type) {
+  closeDetails();
+  if (mediaType() !== type) {
+    $("type").value = type;
+    fillGenres("");
+    updateTypeUI();
+  }
+  setPerson(d, { search: true });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function closeDetails({ fromHistory = false } = {}) {
+  const dlg = $("details");
+  if (!dlg.open) return;
+  dlg.close();
+  // Consume the history entry added when the panel opened (TV remote Back).
+  if (!fromHistory && TV_MODE && history.state?.panel) history.back();
+}
+
+$("dClose").addEventListener("click", () => closeDetails());
+$("dBack").addEventListener("click", goBack);
+// Clicks outside the panel land on the <dialog> element itself (its ::backdrop).
+$("details").addEventListener("click", e => { if (e.target === e.currentTarget) closeDetails(); });
+$("details").addEventListener("cancel", e => { e.preventDefault(); closeDetails(); }); // Esc / remote Back key
+window.addEventListener("popstate", () => {
+  if ($("details").open) closeDetails({ fromHistory: true });
+});
+$("details").addEventListener("close", () => {
+  // The close event arrives a moment after close(); skip the cleanup if the panel was reopened by then.
+  if ($("details").open) return;
+  detailsToken++;
+  navStack = [];
+  document.body.style.overflow = "";
+  clearWatchListeners();
+  $("dContent").replaceChildren(); // clear the panel
+  syncCardFavs(); // favourites may have changed inside the panel
+});
+
+async function start() {
+  const prefs = loadPrefs();
+  // TV: fewer, smaller results per page by default (still changeable in Filters).
+  if (TV_MODE && (!prefs.perPage || prefs.perPage === "20")) $("perPage").value = "10";
+  updateModeUI();
+  updateTypeUI();
+  fillGenres(prefs.genre); // built-in genre list, so the dropdown is complete before any API key
+  if (!apiKey) { showKeyPanel(true); setStatus("Enter your TMDB API key to start."); return; }
+  showKeyPanel(false);
+  try {
+    await Promise.all([loadGenres(prefs.genre), loadCountries(prefs.country), loadLanguages(prefs.language, prefs.audio)]);
+  } catch (e) {
+    if (e.status === 401) {
+      setStatus("TMDB rejected the API key. Please enter a valid one.", true);
+      showKeyPanel(true);
+      return;
+    }
+  }
+  browse();
+}
+
+$("type").addEventListener("change", switchType);
+$("mode").addEventListener("change", () => { updateModeUI(); markFiltersPending(); });
+$("decade").addEventListener("change", e => {
+  const d = parseInt(e.target.value, 10);
+  if (!d) return;
+  $("mode").value = "range";
+  $("yearFrom").value = d;
+  $("yearTo").value = Math.min(d + 9, THIS_YEAR + 5);
+  e.target.value = "";
+  updateModeUI();
+  markFiltersPending();
+});
+for (const id of ["sort", "genre", "country", "coprod", "language", "minVotes", "perPage", "kwMatch", "audio"]) $(id).addEventListener("change", markFiltersPending);
+for (const id of ["yearFrom", "yearTo"]) {
+  $(id).addEventListener("input", markFiltersPending);
+  $(id).addEventListener("keydown", e => { if (e.key === "Enter") browse(); });
+}
+// Typing a title only stages the search; Enter or the Search button runs it.
+$("query").addEventListener("input", markFiltersPending);
+$("query").addEventListener("keydown", e => {
+  if (e.key === "Enter") browse();
+});
+$("go").addEventListener("click", browse);
+$("reset").addEventListener("click", resetFilters);
+$("favsBtn").addEventListener("click", () => {
+  if (showingFavs) browse();
+  // Opening favourites always starts on All, so nothing saved is hidden.
+  else { favsFilter = "all"; renderFavorites(); }
+});
+// TV filters modal: focus-trapped so the D-pad can reach every filter.
+function openTvFilters() {
+  const dlg = $("tvFilters");
+  if (!dlg) return;
+  if (!dlg.open) dlg.showModal();
+  const btn = $("filtersToggle");
+  if (btn) btn.setAttribute("aria-expanded", "true");
+  const wrap = $("filtersWrap");
+  const first = wrap && (wrap.querySelector("select") || wrap.querySelector("input, button"));
+  if (first) setTimeout(() => first.focus(), 80);
+}
+function closeTvFilters() {
+  const dlg = $("tvFilters");
+  if (dlg && dlg.open) dlg.close();
+  const btn = $("filtersToggle");
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    btn.focus();
+  }
+}
+$("tvFiltersDone")?.addEventListener("click", closeTvFilters);
+$("tvFiltersClose")?.addEventListener("click", closeTvFilters);
+$("tvFilters")?.addEventListener("cancel", e => { e.preventDefault(); closeTvFilters(); });
+
+$("filtersToggle").addEventListener("click", () => {
+  if (TV_MODE) { openTvFilters(); return; }
+  const wrap = $("filtersWrap");
+  const open = wrap.classList.toggle("open");
+  $("filtersToggle").setAttribute("aria-expanded", String(open));
+  $("filtersToggle").textContent = open ? "✕ Close filters" : "⚙ Filters";
+  // On phones the panel becomes the scroll area while open — lock the page behind it.
+  document.body.classList.toggle("no-scroll", open && window.matchMedia("(max-width: 760px)").matches);
+});
+// Compact mode: clicking the app title (or the phone search toggle) hides the
+// whole search/filter row so the results get the full screen.
+const SEARCH_HIDDEN_STORE = "searchHidden";
+let searchHidden = store.get(SEARCH_HIDDEN_STORE) === "1";
+function updateSearchToggle() {
+  const btn = $("searchToggle");
+  document.querySelector("header").classList.toggle("search-hidden", searchHidden);
+  const title = $("titleToggle");
+  if (title) {
+    title.setAttribute("aria-expanded", String(!searchHidden));
+    title.title = searchHidden
+      ? "Show the search and filters"
+      : "Hide the search and filters to show the results full screen";
+  }
+  if (searchHidden) {
+    document.body.classList.remove("no-scroll");
+    // Close the phone filter panel if it was open, so compact mode really is compact.
+    const wrap = $("filtersWrap");
+    if (wrap) wrap.classList.remove("open");
+    const filtersBtn = $("filtersToggle");
+    if (filtersBtn) {
+      filtersBtn.setAttribute("aria-expanded", "false");
+      filtersBtn.textContent = "⚙ Filters";
+    }
+  }
+  if (!btn) return;
+  btn.textContent = searchHidden ? "⌄ Show search" : "⌃ Hide search";
+  btn.setAttribute("aria-expanded", String(!searchHidden));
+}
+function toggleSearchHidden() {
+  searchHidden = !searchHidden;
+  store.set(SEARCH_HIDDEN_STORE, searchHidden ? "1" : "0");
+  updateSearchToggle();
+}
+$("searchToggle").addEventListener("click", toggleSearchHidden);
+$("titleToggle").addEventListener("click", toggleSearchHidden);
+updateSearchToggle();
+
+$("loadMore").addEventListener("click", fetchPage);
+$("changeKey").addEventListener("click", () => showKeyPanel($("keyPanel").classList.contains("hidden")));
+
+// ---- Settings and exit ----
+$("settingsBtn").addEventListener("click", openSettings);
+$("settingsClose").addEventListener("click", closeSettings);
+$("settings").addEventListener("click", e => { if (e.target === e.currentTarget) closeSettings(); });
+$("settings").addEventListener("cancel", e => { e.preventDefault(); closeSettings(); });
+$("settingsChangeKey").addEventListener("click", () => {
+  closeSettings();
+  showKeyPanel(true);
+  setTimeout(() => $("keyPanel").scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+});
+$("settingsRegion").addEventListener("change", e => {
+  const region = e.target.value;
+  if (!region) return;
+  defaultWatchRegion = region;
+  watchRegion = region;
+  store.set(REGION_STORE, region);
+});
+$("settingsClearHistory").addEventListener("click", () => {
+  if (!confirm("Clear all watch history?")) return;
+  setWatchMap({});
+  emitWatchChange(null);
+  updateSettingsSummary();
+});
+$("settingsClearFavs").addEventListener("click", () => {
+  if (!confirm("Remove all favourites?")) return;
+  setFavs([]);
+  syncCardFavs();
+  if (showingFavs) renderFavorites();
+  updateSettingsSummary();
+});
+$("exitBtn").addEventListener("click", exitApp);
+
+$("saveKey").addEventListener("click", () => {
+  apiKey = $("keyInput").value.trim();
+  if (!apiKey) return;
+  if ($("rememberKey").checked) store.set(KEY_STORE, apiKey);
+  else store.del(KEY_STORE);
+  $("keyInput").value = "";
+  start();
+});
+$("keyInput").addEventListener("keydown", e => { if (e.key === "Enter") $("saveKey").click(); });
+// The "save in this browser" preference is remembered so unticking it sticks.
+$("rememberKey").checked = store.get(REMEMBER_STORE) !== "0";
+$("rememberKey").addEventListener("change", () => {
+  store.set(REMEMBER_STORE, $("rememberKey").checked ? "1" : "0");
+});
+
+fillDecades();
+// Another tab changed favourites: keep the hearts and list in sync.
+window.addEventListener("storage", e => {
+  if (e.key === FAV_STORE) {
+    syncCardFavs();
+    if (showingFavs) renderFavorites();
+  }
+});
+start();
+
+// TV: put the remote somewhere useful immediately (key prompt, otherwise Search).
+if (TV_MODE) {
+  setTimeout(() => {
+    const keyPanel = $("keyPanel");
+    if (keyPanel && !keyPanel.classList.contains("hidden")) $("keyInput").focus();
+    else if (searchHidden) $("searchToggle").focus();
+    else $("go").focus();
+  }, 700);
+}
+
+// If this page stays open while the local server stops and starts again, reload
+// once the server is reachable so the newest build is shown.
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
+if (/^https?:$/.test(location.protocol) && LOCAL_HOSTS.includes(location.hostname)) {
+  let serverWasDown = false;
+  let serverCheckBusy = false;
+  setInterval(async () => {
+    if (serverCheckBusy) return;
+    serverCheckBusy = true;
+    try {
+      const res = await fetch("index.html", { method: "HEAD", cache: "no-store" });
+      if (!res.ok) throw new Error("server unavailable");
+      if (serverWasDown) location.reload();
+      serverWasDown = false;
+    } catch {
+      serverWasDown = true;
+    } finally {
+      serverCheckBusy = false;
+    }
+  }, 15000);
+}
+
+// PWA: register the service worker (only on http/https — file:// doesn't allow it).
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
